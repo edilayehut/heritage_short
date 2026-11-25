@@ -17,6 +17,7 @@ Core specifications enforced:
 import os
 import re
 import shutil
+import sys
 import tempfile
 import time
 import wave
@@ -602,4 +603,5 @@ def run_assembly(storyboard: Dict[str, Any], radio_only: bool = False) -> None:
 
 if __name__ == "__main__":
     sb = validate_storyboard()
-    run_assembly(sb)
+    is_radio = "--radio" in sys.argv
+    run_assembly(sb, radio_only=is_radio)

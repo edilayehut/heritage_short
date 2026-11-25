@@ -103,3 +103,29 @@ Sound balance is automated according to broadcast specifications:
    - True Peak Maximum: `-1.5 dBTP`
    - Loudness Range (LRA): `11.0 LU`
    - Applied via FFmpeg's dual-pass `loudnorm` filter for uniform playback across mobile devices and home theaters.
+
+---
+
+## 6. Audience Intent, Narrative Rhythm & Thematic Architecture
+
+### 6.1 Target Audience & Core Intent
+The short film *"የእናት ቅርስ፡ የፍቅርና የእንክብካቤ ሀብት (The Mother's Legacy)"* is designed for multi-generational families, diaspora communities, and young professionals navigating the friction between modern economic ambition and filial responsibility.
+
+Its primary emotional intent is to spark contemplative reflection on eldercare, familial presence, and what constitutes enduring wealth. Rather than preaching, it uses a time-honored Ethiopian storytelling archetype to illustrate that physical, loving presence beside aging parents is an irreplaceable gift that money cannot substitute.
+
+### 6.2 Narrative Arc & Pacing (75s Runtime + 3s End Card)
+The narrative is calibrated across 9 shots (averaging 8.3 seconds per shot) to provide deliberate, unhurried emotional pacing:
+
+| Act | Shot IDs | Narrative Function | Duration | Emotional Beat |
+|---|---|---|---|---|
+| **Act I: Divergence** | `shot_01`, `shot_02` | Rural homestead grounding; contrast between urban wealth and humble rural filial life | 16s (8s + 8s) | Calm, observational, contrast |
+| **Act II: Crisis & Covenant** | `shot_03`, `shot_04`, `shot_05` | Grave maternal illness, elder's absence vs. younger's bedside care; entrusting the antique box | 25s (9s + 8s + 8s) | Intimacy, gravity, sacred trust |
+| **Act III: Catharsis** | `shot_06`, `shot_07`, `shot_08` | Funeral passing, unlatching the box, discovery of the letter, bitter tears of realization | 25s (8s + 8s + 9s) | Somber sorrow, shock, moral catharsis |
+| **Coda: Unity** | `shot_09` | Twilight reconciliation under the stars; direct philosophical appeal to the viewer | 9s | Reconciliation, warmth, universal resonance |
+
+### 6.3 Dynamic Visual Duration Expansion
+Natural Amharic speech cadence requires rhythmic breathing room to preserve emotional resonance. When synthesized TTS audio exceeds the base `duration_sec` specified in the contract:
+- The assembly engine dynamically calculates `effective_duration = audio_duration + 0.5s`.
+- Both Ken Burns video synthesis and timeline cut markers expand automatically.
+- Audio tracks are padded with calibrated silence (`apad`), guaranteeing zero drift across video concatenations and subtitle synchronization.
+
