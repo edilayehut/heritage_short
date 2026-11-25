@@ -67,19 +67,25 @@ def call_cloudflare_flux(
 
     # Check for direct image binary output or JSON
     if "image" in content_type:
-        with open(output_path, "wb") as f:
-            f.write(response.content)
+        raw_bytes = response.content
     else:
         try:
             data = response.json()
             if "result" in data and "image" in data["result"]:
-                img_data = base64.b64decode(data["result"]["image"])
-                with open(output_path, "wb") as f:
-                    f.write(img_data)
+                raw_bytes = base64.b64decode(data["result"]["image"])
             else:
                 raise RuntimeError(f"Unexpected Cloudflare response format: {data}")
         except Exception as err:
             raise RuntimeError(f"Failed to decode image from response: {err}")
+
+    # Standardize to proper PNG format using FFmpeg
+    temp_img = output_path.with_suffix(".tmp_raw")
+    try:
+        temp_img.write_bytes(raw_bytes)
+        run_ffmpeg(["-y", "-i", str(temp_img), str(output_path)])
+    finally:
+        if temp_img.exists():
+            temp_img.unlink()
 
 
 def generate_fallback_keyframe(

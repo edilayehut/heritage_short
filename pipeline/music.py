@@ -86,14 +86,14 @@ def process_music_track(raw_path: Path, target_duration_sec: float, output_path:
     run_ffmpeg(args)
 
 
-def run_music(storyboard: Dict[str, Any], extra_tail_sec: float = 3.0) -> Path:
+def run_music(storyboard: Dict[str, Any], extra_tail_sec: float = 3.0, custom_total_duration: Optional[float] = None) -> Path:
     """Ensure background music track exists and matches total film duration."""
     ensure_output_dirs()
     music_raw_dir = OUTPUT_SUBDIRS["music_raw"]
     final_dir = OUTPUT_SUBDIRS["final"]
 
     shots = storyboard["shots"]
-    base_duration = sum(float(s["duration_sec"]) for s in shots)
+    base_duration = custom_total_duration if custom_total_duration is not None else sum(float(s["duration_sec"]) for s in shots)
     total_music_duration = base_duration + extra_tail_sec
     music_cue = storyboard.get("music_cue", "Acoustic highland theme")
 

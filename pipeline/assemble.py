@@ -6,20 +6,25 @@ Produces:
 3. outputs/final/film_9x16.mp4 (Vertical 9:16 film: mobile format + ducked music + EBU R128 + subtitles + end card)
 
 Core specifications enforced:
+- Automatic visual shot expansion to match generated audio duration (+ 0.5s breathing room)
 - Sidechain music ducking under narration
 - EBU R128 loudness normalization (I=-16, TP=-1.5, LRA=11)
-- Burned-in English subtitles from storyboard.json
+- Burned-in English subtitles synchronized with effective shot durations
 - 3-second 'Made with AI' end card
-- Input-hash caching (.hash sidecar)
+- Input-hash caching (.hash sidecar) and timing adjustment logging
 """
 
 import os
+import re
 import shutil
+import tempfile
 import time
+import wave
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from pipeline.music import run_music
+from pipeline.shots import generate_ken_burns_shot
 from pipeline.utils import (
     BASE_DIR,
     OUTPUT_SUBDIRS,
@@ -33,6 +38,8 @@ from pipeline.utils import (
     write_cache_sidecar,
 )
 
+BREATHING_ROOM_SEC = 0.5
+
 
 def format_srt_time(seconds: float) -> str:
     """Format seconds into SRT timestamp HH:MM:SS,mmm."""
@@ -43,14 +50,103 @@ def format_srt_time(seconds: float) -> str:
     return f"{hrs:02d}:{mins:02d}:{secs:02d},{millis:03d}"
 
 
-def generate_subtitles_file(storyboard: Dict[str, Any], output_path: Path) -> Path:
-    """Generate an SRT subtitle file from storyboard shots."""
+def get_audio_duration_sec(audio_path: Path) -> float:
+    """Accurately determine audio duration in seconds using wave module or FFmpeg."""
+    if not audio_path.is_file():
+        return 0.0
+    try:
+        with wave.open(str(audio_path), "rb") as wf:
+            frames = wf.getnframes()
+            rate = wf.getframerate()
+            if rate > 0:
+                return frames / float(rate)
+    except Exception:
+        pass
+
+    # Fallback to FFmpeg probe
+    try:
+        res = run_ffmpeg(["-i", str(audio_path)], check=False)
+        match = re.search(r"Duration:\s*(\d+):(\d+):(\d+\.\d+)", res.stderr)
+        if match:
+            h, m, s = match.groups()
+            return int(h) * 3600 + int(m) * 60 + float(s)
+    except Exception:
+        pass
+    return 0.0
+
+
+def get_media_duration_sec(media_path: Path) -> float:
+    """Determine video/media duration in seconds using FFmpeg."""
+    if not media_path.is_file():
+        return 0.0
+    try:
+        res = run_ffmpeg(["-i", str(media_path)], check=False)
+        match = re.search(r"Duration:\s*(\d+):(\d+):(\d+\.\d+)", res.stderr)
+        if match:
+            h, m, s = match.groups()
+            return int(h) * 3600 + int(m) * 60 + float(s)
+    except Exception:
+        pass
+    return 0.0
+
+
+def resolve_effective_shot_durations(
+    storyboard: Dict[str, Any]
+) -> Tuple[Dict[str, float], List[Dict[str, Any]]]:
+    """Calculate effective visual duration for each shot based on narration audio.
+
+    If generated narration audio is longer than storyboard duration_sec, visual
+    duration expands to (audio_duration + BREATHING_ROOM_SEC) to prevent speech
+    clipping or misaligned video cuts.
+
+    Returns:
+        (effective_durations_dict, timing_adjustments_list)
+    """
+    narration_dir = OUTPUT_SUBDIRS["narration"]
+    effective_durations: Dict[str, float] = {}
+    adjustments: List[Dict[str, Any]] = []
+
+    for shot in storyboard["shots"]:
+        shot_id = shot["id"]
+        spec_dur = float(shot["duration_sec"])
+        audio_file = narration_dir / f"{shot_id}.wav"
+        effective_dur = spec_dur
+
+        if audio_file.is_file():
+            audio_dur = get_audio_duration_sec(audio_file)
+            if audio_dur > spec_dur:
+                effective_dur = round(audio_dur + BREATHING_ROOM_SEC, 2)
+                note = {
+                    "shot_id": shot_id,
+                    "spec_duration_sec": spec_dur,
+                    "audio_duration_sec": round(audio_dur, 2),
+                    "adjusted_duration_sec": effective_dur,
+                    "breathing_room_sec": BREATHING_ROOM_SEC,
+                }
+                adjustments.append(note)
+                print(
+                    f"[TIMING ADJUSTMENT] {shot_id}: speech audio ({audio_dur:.2f}s) exceeds "
+                    f"storyboard duration ({spec_dur:.1f}s). Expanding visual duration to "
+                    f"{effective_dur:.2f}s (+{BREATHING_ROOM_SEC}s breathing room)."
+                )
+
+        effective_durations[shot_id] = effective_dur
+
+    return effective_durations, adjustments
+
+
+def generate_subtitles_file(
+    storyboard: Dict[str, Any],
+    effective_durations: Dict[str, float],
+    output_path: Path
+) -> Path:
+    """Generate an SRT subtitle file synchronized to effective shot durations."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     srt_lines = []
     current_time = 0.0
 
     for idx, shot in enumerate(storyboard["shots"], start=1):
-        dur = float(shot["duration_sec"])
+        dur = effective_durations[shot["id"]]
         start_str = format_srt_time(current_time)
         end_str = format_srt_time(current_time + dur)
         subtitle = shot.get("english_subtitle", "").strip()
@@ -62,29 +158,110 @@ def generate_subtitles_file(storyboard: Dict[str, Any], output_path: Path) -> Pa
     return output_path
 
 
-def concatenate_audio_tracks(audio_paths: List[Path], output_path: Path) -> None:
-    """Concatenate individual shot audio files into one seamless narration track."""
+def prepare_synchronized_narration_track(
+    storyboard: Dict[str, Any],
+    effective_durations: Dict[str, float],
+    output_path: Path
+) -> None:
+    """Pad each shot's audio with silence to its effective visual duration and concatenate."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    list_file = output_path.with_suffix(".txt")
-    with open(list_file, "w", encoding="utf-8") as f:
-        for ap in audio_paths:
-            f.write(f"file '{ap.resolve()}'\n")
+    narration_dir = OUTPUT_SUBDIRS["narration"]
+    padded_segment_paths: List[Path] = []
+    temp_dir = Path(tempfile.mkdtemp(prefix="narration_aligned_"))
 
-    args = [
-        "-y",
-        "-f", "concat",
-        "-safe", "0",
-        "-i", str(list_file),
-        "-c:a", "pcm_s16le",
-        "-ar", "44100",
-        "-ac", "2",
-        str(output_path)
-    ]
     try:
-        run_ffmpeg(args)
+        for shot in storyboard["shots"]:
+            shot_id = shot["id"]
+            raw_audio = narration_dir / f"{shot_id}.wav"
+            target_dur = effective_durations[shot_id]
+            padded_audio = temp_dir / f"{shot_id}_aligned.wav"
+
+            # Pad with silence to match exact target duration
+            args = [
+                "-y",
+                "-i", str(raw_audio),
+                "-af", f"apad=whole_dur={target_dur:.2f}",
+                "-ar", "44100",
+                "-ac", "2",
+                "-c:a", "pcm_s16le",
+                str(padded_audio)
+            ]
+            run_ffmpeg(args)
+            padded_segment_paths.append(padded_audio)
+
+        # Concatenate aligned segments
+        list_file = temp_dir / "concat_list.txt"
+        with open(list_file, "w", encoding="utf-8") as f:
+            for p in padded_segment_paths:
+                f.write(f"file '{p.resolve()}'\n")
+
+        concat_args = [
+            "-y",
+            "-f", "concat",
+            "-safe", "0",
+            "-i", str(list_file),
+            "-c:a", "pcm_s16le",
+            "-ar", "44100",
+            "-ac", "2",
+            str(output_path)
+        ]
+        run_ffmpeg(concat_args)
     finally:
-        if list_file.exists():
-            list_file.unlink()
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def ensure_shot_video_duration(
+    shot: Dict[str, Any],
+    target_duration_sec: float,
+) -> Path:
+    """Ensure shot video matches the target duration, re-rendering or padding if needed."""
+    shots_dir = OUTPUT_SUBDIRS["shots"]
+    keyframes_dir = OUTPUT_SUBDIRS["keyframes"]
+    shot_id = shot["id"]
+    shot_video = shots_dir / f"{shot_id}.mp4"
+    keyframe_file = keyframes_dir / f"{shot_id}.png"
+
+    current_dur = get_media_duration_sec(shot_video) if shot_video.is_file() else 0.0
+
+    # If duration already matches within 0.1s, keep it
+    if shot_video.is_file() and abs(current_dur - target_duration_sec) < 0.1:
+        return shot_video
+
+    # If keyframe exists, re-render continuous smooth Ken Burns animation for target duration
+    if keyframe_file.is_file():
+        generate_ken_burns_shot(
+            keyframe_path=keyframe_file,
+            camera_motion=shot.get("camera_motion", "zoom_in"),
+            duration_sec=target_duration_sec,
+            output_path=shot_video
+        )
+    elif shot_video.is_file():
+        # Fallback: pad existing video with last frame clone
+        temp_out = shot_video.with_name(f"{shot_id}_pad_tmp.mp4")
+        pad_dur = max(0.1, target_duration_sec - current_dur)
+        vf = f"tpad=stop_mode=clone:stop_duration={pad_dur:.2f}"
+        run_ffmpeg([
+            "-y",
+            "-i", str(shot_video),
+            "-vf", vf,
+            "-c:v", "libx264",
+            "-pix_fmt", "yuv420p",
+            "-r", "25",
+            str(temp_out)
+        ])
+        shutil.move(temp_out, shot_video)
+    else:
+        raise FileNotFoundError(f"Cannot produce shot video for {shot_id}: keyframe missing.")
+
+    # Write updated sidecar hash
+    upstream_keyframe_hash = keyframe_file.with_name(f"{keyframe_file.name}.hash")
+    upstreams = [keyframe_file, upstream_keyframe_hash] if keyframe_file.exists() else []
+    new_hash = compute_sha256(
+        {"stage": "shots", "shot_id": shot_id, "duration_sec": target_duration_sec},
+        upstream_files=upstreams
+    )
+    write_cache_sidecar(shot_video, new_hash)
+    return shot_video
 
 
 def create_master_soundtrack(
@@ -96,8 +273,6 @@ def create_master_soundtrack(
     """Mix narration and background music with sidechain ducking and EBU R128 normalization."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Sidechain compressor ducks music when narration is active.
-    # loudness normalization EBU R128: I=-16 LUFS, TP=-1.5 dB, LRA=11 LU
     filter_complex = (
         f"[0:a]volume=1.0[voice];"
         f"[1:a]volume=0.25[music_pre];"
@@ -122,7 +297,6 @@ def create_master_soundtrack(
 def create_end_card(output_path: Path, width: int = 1920, height: int = 1080, duration: float = 3.0) -> None:
     """Synthesize a 3-second minimalist end card stating 'Made with AI'."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    # Deep obsidian background with centered crisp text
     vf = (
         f"color=c=0x0d0f12:s={width}x{height}:d={duration},"
         f"drawtext=text='Made with AI':fontsize={int(height*0.06)}:fontcolor=white@0.9:"
@@ -143,6 +317,7 @@ def create_end_card(output_path: Path, width: int = 1920, height: int = 1080, du
 
 def assemble_radio_cut(
     storyboard: Dict[str, Any],
+    effective_durations: Dict[str, float],
     master_audio_path: Path,
     subtitles_path: Path,
     output_path: Path
@@ -151,20 +326,18 @@ def assemble_radio_cut(
     output_path.parent.mkdir(parents=True, exist_ok=True)
     keyframes_dir = OUTPUT_SUBDIRS["keyframes"]
 
-    # Build concat file for keyframes
     list_file = output_path.with_name("radio_concat.txt")
     with open(list_file, "w", encoding="utf-8") as f:
         for shot in storyboard["shots"]:
             shot_id = shot["id"]
             kf_path = keyframes_dir / f"{shot_id}.png"
-            dur = float(shot["duration_sec"])
+            dur = effective_durations[shot_id]
             f.write(f"file '{kf_path.resolve()}'\n")
             f.write(f"duration {dur:.2f}\n")
         # Repeat last frame briefly for concat protocol
         last_kf = keyframes_dir / f"{storyboard['shots'][-1]['id']}.png"
         f.write(f"file '{last_kf.resolve()}'\n")
 
-    # Burn subtitles and mux audio
     sub_arg = f"subtitles='{subtitles_path.resolve()}':force_style='FontSize=24,PrimaryColour=&H00FFFFFF,Outline=2,BorderStyle=3'"
     vf = f"scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,{sub_arg}"
 
@@ -190,7 +363,7 @@ def assemble_radio_cut(
 
 
 def assemble_final_16x9(
-    storyboard: Dict[str, Any],
+    shot_video_paths: List[Path],
     master_audio_path: Path,
     subtitles_path: Path,
     end_card_path: Path,
@@ -198,15 +371,11 @@ def assemble_final_16x9(
 ) -> None:
     """Build full 16:9 film with shots, ducked sound, subtitles, and end card."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    shots_dir = OUTPUT_SUBDIRS["shots"]
 
-    # Concat list file
     list_file = output_path.with_name("shots_16x9_concat.txt")
     with open(list_file, "w", encoding="utf-8") as f:
-        for shot in storyboard["shots"]:
-            shot_id = shot["id"]
-            shot_video = shots_dir / f"{shot_id}.mp4"
-            f.write(f"file '{shot_video.resolve()}'\n")
+        for sv in shot_video_paths:
+            f.write(f"file '{sv.resolve()}'\n")
         f.write(f"file '{end_card_path.resolve()}'\n")
 
     sub_arg = f"subtitles='{subtitles_path.resolve()}':force_style='FontSize=22,PrimaryColour=&H00FFFFFF,Outline=2,BorderStyle=3'"
@@ -243,7 +412,6 @@ def assemble_final_9x16(
     """Format final film into mobile vertical 9:16 (1080x1920) format."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Create blurred background + centered crisp video overlay for 9:16 vertical formatting
     filter_complex = (
         "[0:v]split[vbg][vfg];"
         "[vbg]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:10[bg];"
@@ -266,36 +434,55 @@ def assemble_final_9x16(
 
 
 def run_assembly(storyboard: Dict[str, Any], radio_only: bool = False) -> None:
-    """Execute complete final assembly with deterministic caching."""
+    """Execute complete final assembly with automatic timing expansion and caching."""
     ensure_output_dirs()
     final_dir = OUTPUT_SUBDIRS["final"]
     narration_dir = OUTPUT_SUBDIRS["narration"]
     keyframes_dir = OUTPUT_SUBDIRS["keyframes"]
-    shots_dir = OUTPUT_SUBDIRS["shots"]
 
     shots = storyboard["shots"]
-    base_duration = sum(float(s["duration_sec"]) for s in shots)
     end_card_duration = 3.0
+
+    # 1. Resolve effective durations and log timing adjustments if narration audio exceeds spec
+    effective_durations, adjustments = resolve_effective_shot_durations(storyboard)
+    for adj in adjustments:
+        log_run(
+            stage="timing_adjustment",
+            shot_id=adj["shot_id"],
+            model="pipeline-timing-engine",
+            parameters={
+                "spec_duration_sec": adj["spec_duration_sec"],
+                "audio_duration_sec": adj["audio_duration_sec"],
+                "breathing_room_sec": adj["breathing_room_sec"],
+                "adjusted_duration_sec": adj["adjusted_duration_sec"],
+            },
+            seed=0,
+            latency_ms=0,
+            status="adjusted",
+            estimated_cost_usd=0.0
+        )
+
+    base_duration = sum(effective_durations.values())
     total_film_duration = base_duration + end_card_duration
 
-    print(f"\n=== [STAGE: ASSEMBLE] (Total duration: {total_film_duration:.1f}s) ===")
+    print(f"\n=== [STAGE: ASSEMBLE] (Effective visual duration: {base_duration:.2f}s + {end_card_duration:.1f}s end card = {total_film_duration:.2f}s) ===")
 
-    # 1. Prepare narration audio sequence
+    # 2. Prepare synchronized narration audio sequence
     shot_audios = [narration_dir / f"{s['id']}.wav" for s in shots]
     for sa in shot_audios:
         if not sa.is_file():
             raise FileNotFoundError(f"Missing narration audio: {sa}. Run 'make narration' first.")
 
     concat_narration_path = final_dir / "narration_concat.wav"
-    concatenate_audio_tracks(shot_audios, concat_narration_path)
+    prepare_synchronized_narration_track(storyboard, effective_durations, concat_narration_path)
 
-    # 2. Prepare background music
-    music_track_path = run_music(storyboard, extra_tail_sec=end_card_duration)
+    # 3. Prepare background music matched to total film duration
+    music_track_path = run_music(storyboard, extra_tail_sec=end_card_duration, custom_total_duration=base_duration)
 
-    # 3. Master soundtrack (ducking + EBU R128)
+    # 4. Master soundtrack (ducking + EBU R128)
     master_audio_path = final_dir / "soundtrack_master.wav"
     audio_hash = compute_sha256(
-        {"stage": "soundtrack", "dur": total_film_duration},
+        {"stage": "soundtrack", "dur": total_film_duration, "shots": effective_durations},
         upstream_files=[concat_narration_path, music_track_path]
     )
     if not is_cached(master_audio_path, audio_hash, stage="soundtrack", shot_id="master"):
@@ -307,20 +494,23 @@ def run_assembly(storyboard: Dict[str, Any], radio_only: bool = False) -> None:
         )
         write_cache_sidecar(master_audio_path, audio_hash)
 
-    # 4. Generate subtitles file
+    # 5. Generate subtitles file synchronized to effective durations
     subtitles_path = final_dir / "subtitles.srt"
-    generate_subtitles_file(storyboard, subtitles_path)
+    generate_subtitles_file(storyboard, effective_durations, subtitles_path)
 
-    # 5. Assemble radio_cut.mp4
+    # 6. Assemble radio_cut.mp4
     radio_cut_path = final_dir / "radio_cut.mp4"
     radio_upstream = [master_audio_path, subtitles_path] + [keyframes_dir / f"{s['id']}.png" for s in shots]
-    radio_hash = compute_sha256({"stage": "radio_cut"}, upstream_files=radio_upstream)
+    radio_hash = compute_sha256(
+        {"stage": "radio_cut", "effective_durations": effective_durations},
+        upstream_files=radio_upstream
+    )
 
     if is_cached(radio_cut_path, radio_hash, stage="assemble", shot_id="radio_cut"):
         pass
     else:
         t0 = time.time()
-        assemble_radio_cut(storyboard, master_audio_path, subtitles_path, radio_cut_path)
+        assemble_radio_cut(storyboard, effective_durations, master_audio_path, subtitles_path, radio_cut_path)
         latency_ms = int((time.time() - t0) * 1000)
         write_cache_sidecar(radio_cut_path, radio_hash)
         log_run(
@@ -339,21 +529,30 @@ def run_assembly(storyboard: Dict[str, Any], radio_only: bool = False) -> None:
         print("[ASSEMBLE] Radio cut build complete.")
         return
 
-    # 6. Prepare End Card
+    # 7. Ensure each shot video matches its effective duration
+    aligned_shot_videos = []
+    for shot in shots:
+        aligned_v = ensure_shot_video_duration(shot, effective_durations[shot["id"]])
+        aligned_shot_videos.append(aligned_v)
+
+    # 8. Prepare End Card
     end_card_16x9 = final_dir / "end_card_16x9.mp4"
     if not end_card_16x9.exists():
         create_end_card(end_card_16x9, width=1920, height=1080, duration=end_card_duration)
 
-    # 7. Assemble 16:9 film
+    # 9. Assemble 16:9 film
     film_16x9_path = final_dir / "film_16x9.mp4"
-    film_16x9_upstream = [master_audio_path, subtitles_path, end_card_16x9] + [shots_dir / f"{s['id']}.mp4" for s in shots]
-    film_16x9_hash = compute_sha256({"stage": "film_16x9"}, upstream_files=film_16x9_upstream)
+    film_16x9_upstream = [master_audio_path, subtitles_path, end_card_16x9] + aligned_shot_videos
+    film_16x9_hash = compute_sha256(
+        {"stage": "film_16x9", "effective_durations": effective_durations},
+        upstream_files=film_16x9_upstream
+    )
 
     if is_cached(film_16x9_path, film_16x9_hash, stage="assemble", shot_id="film_16x9"):
         pass
     else:
         t0 = time.time()
-        assemble_final_16x9(storyboard, master_audio_path, subtitles_path, end_card_16x9, film_16x9_path)
+        assemble_final_16x9(aligned_shot_videos, master_audio_path, subtitles_path, end_card_16x9, film_16x9_path)
         latency_ms = int((time.time() - t0) * 1000)
         write_cache_sidecar(film_16x9_path, film_16x9_hash)
         log_run(
@@ -368,10 +567,13 @@ def run_assembly(storyboard: Dict[str, Any], radio_only: bool = False) -> None:
         )
         print(f"[GENERATED] film_16x9 -> {film_16x9_path.name} ({latency_ms}ms)")
 
-    # 8. Assemble 9:16 vertical film
+    # 10. Assemble 9:16 vertical film
     film_9x16_path = final_dir / "film_9x16.mp4"
     film_9x16_upstream = [film_16x9_path]
-    film_9x16_hash = compute_sha256({"stage": "film_9x16"}, upstream_files=film_9x16_upstream)
+    film_9x16_hash = compute_sha256(
+        {"stage": "film_9x16", "effective_durations": effective_durations},
+        upstream_files=film_9x16_upstream
+    )
 
     if is_cached(film_9x16_path, film_9x16_hash, stage="assemble", shot_id="film_9x16"):
         pass
