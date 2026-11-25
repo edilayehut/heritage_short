@@ -1,0 +1,89 @@
+{
+  "title": "The Origin of Buna: The Discovery of Coffee in Ancient Kaffa",
+  "language": "Amharic",
+  "character_sheet_prompt": "Young Ethiopian shepherd named Kaldi, 18 years old, warm umber skin, dark curly hair, wearing traditional handwoven cotton shamma with subtle colorful border embroidery, leather shepherd pouch across torso, expressive curious amber-brown eyes, authentic 9th-century Ethiopian highland apparel, photorealistic cinematic lighting, 8k resolution, highly detailed.",
+  "music_cue": "Traditional Ethiopian highland krar and masenqo strings blending with warm acoustic ambient drones, subtle percussion, ceremonial and contemplative tempo, 80 BPM, heritage atmosphere.",
+  "total_duration_sec": 75,
+  "shots": [
+    {
+      "id": "shot_01",
+      "duration_sec": 9,
+      "visual_prompt": "Panoramic dawn over the misty ancient cloud forest of Kaffa, southwestern Ethiopia, ancient moss-draped hagenia abyssinica trees, golden morning sunlight piercing through thick mountain canopy, ethereal wild landscape, 35mm cinematic film still.",
+      "motion_prompt": "Slow aerial push-in through ancient trees as morning mist dissolves in golden sunbeams.",
+      "narration_text": "በጥንታዊቷ የካፋ ምድር፣ ጭጋጋማ በሆኑት ደኖች ውስጥ፣ የሰው ልጅ ታሪክን የቀየረ ምስጢር ተደብቆ ነበር።",
+      "english_subtitle": "In the ancient highlands of Kaffa, amidst misty cloud forests, lay a secret that would awaken the world.",
+      "seed": 10101,
+      "camera_motion": "zoom_in"
+    },
+    {
+      "id": "shot_02",
+      "duration_sec": 10,
+      "visual_prompt": "Young Kaldi, 18-year-old Ethiopian shepherd with dark curly hair and handwoven shamma, standing with wooden staff on high grassy ridge, watching his goat herd peacefully grazing, sweeping green valleys behind him, cinematic rim lighting.",
+      "motion_prompt": "Gentle horizontal pan across the hillside revealing Kaldi leaning on his staff observing his herd.",
+      "narration_text": "ካልዲ የተባለው ወጣት እረኛ፣ በየቀኑ ፍየሎቹን በደጋማው ሜዳ ላይ ያሰማራ ነበር።",
+      "english_subtitle": "A young shepherd named Kaldi grazed his beloved flock across the highland slopes each day.",
+      "seed": 10102,
+      "camera_motion": "pan_right"
+    },
+    {
+      "id": "shot_03",
+      "duration_sec": 9,
+      "visual_prompt": "Several lively horned goats dancing and leaping joyfully near thick undergrowth, eagerly nibbling glossy dark green leaves and brilliant ruby-red berries from wild coffee bushes, vibrant mountain sunlight, shallow depth of field.",
+      "motion_prompt": "Wide camera pull-back showing the energized goats bounding with joyful vigor around ruby berry bushes.",
+      "narration_text": "ድንገት ግን፣ ፍየሎቹ ያልታወቀ ቀይ ፍሬ ከበሉ በኋላ በታላቅ ደስታና ጉልበት መዝለል ጀመሩ።",
+      "english_subtitle": "Suddenly, after nibbling strange crimson cherries, the goats began leaping with boundless vitality.",
+      "seed": 10103,
+      "camera_motion": "zoom_out"
+    },
+    {
+      "id": "shot_04",
+      "duration_sec": 9,
+      "visual_prompt": "Close-up of Kaldi's hands gently picking glistening deep-red coffee cherries from leafy branch, then bringing one to his lips, his eyes widening in astonishment as warm sunlight illuminates his face, photorealistic macro detail.",
+      "motion_prompt": "Slow camera drift left focusing on Kaldi's expression as he tastes the sweet fruit and feels the rush of energy.",
+      "narration_text": "ካልዲም ተገርሞ ፍሬውን ቀመሰ፤ ወዲያውኑ ሰውነቱ በብርታትና በንቃት ተሞላ።",
+      "english_subtitle": "Amazed, Kaldi tasted the sweet berry; instantly a surge of focus and vigor coursed through him.",
+      "seed": 10104,
+      "camera_motion": "pan_left"
+    },
+    {
+      "id": "shot_05",
+      "duration_sec": 10,
+      "visual_prompt": "Kaldi running across sunlit meadow carrying woven pouch brimming with glowing red coffee cherries, arriving at the carved stone entrance of an ancient mountain Christian monastery, dramatic architectural framing.",
+      "motion_prompt": "Steadicam push-in following Kaldi as he approaches the stone monastic portal with his discovery.",
+      "narration_text": "ያገኘውን ድንቅ ስጦታ ለገዳሙ አባቶች ለማሳወቅ በፍጥነት ሮጠ።",
+      "english_subtitle": "He hastened to the mountain monastery to share this miraculous blessing with the venerated monks.",
+      "seed": 10105,
+      "camera_motion": "zoom_in"
+    },
+    {
+      "id": "shot_06",
+      "duration_sec": 10,
+      "visual_prompt": "Inside candlelit stone monastery chamber, an elder Ethiopian monk with long silver beard and flowing robes holding a branch of red cherries skeptically, tossing them with suspicion into a glowing open hearth fire, golden embers sparking.",
+      "motion_prompt": "Smooth right tracking shot as the branch lands upon fiery coals, ember particles rising into darkness.",
+      "narration_text": "የገዳሙ መነኩሴ ግን 'የሰይጣን ፈተና ነው' በማለት ፍሬዎቹን ወደ እሳት ወረወሯቸው።",
+      "english_subtitle": "Yet the chief abbot doubted the wild berries, casting them into the hearth fire as devil's mischief.",
+      "seed": 10106,
+      "camera_motion": "pan_right"
+    },
+    {
+      "id": "shot_07",
+      "duration_sec": 9,
+      "visual_prompt": "Roasted coffee beans caramelizing into rich dark obsidian inside glowing hearth coals, plumes of fragrant heavenly aromatic smoke curling upwards, monks in background leaning forward in awe, chiaroscuro warm illumination.",
+      "motion_prompt": "Slow zoom out as the captivating aromatic smoke curls through the sunbeams and stone arches.",
+      "narration_text": "ነገር ግን ከእሳቱ የወጣው መዓዛ እጅግ ማራኪ ነበር፤ መነኮሳቱም የተጠበሰውን ፍሬ አውጥተው በውሃ አፈሉት።",
+      "english_subtitle": "A heavenly, intoxicating aroma filled the monastery; mesmerized, the monks retrieved the roasted beans and steeped them in boiling water.",
+      "seed": 10107,
+      "camera_motion": "zoom_out"
+    },
+    {
+      "id": "shot_08",
+      "duration_sec": 9,
+      "visual_prompt": "Monastery courtyard at golden hour, Kaldi and the elder monks sitting in respectful circle, pouring steaming dark rich brew from black clay jebena into small ceramic cini cups, wisps of steam rising, cultural warmth, timeless heritage.",
+      "motion_prompt": "Slow tracking pan left as the first sacred cup of buna is poured and shared in shared communion.",
+      "narration_text": "እንዲህ በካፋ ምድር የመጀመሪያው ቡና ተጠመቀ፤ ዛሬ ዓለምን የሚያነቃቃው ኃያል መጠጥ ተወለደ።",
+      "english_subtitle": "Thus in Kaffa the first pot of coffee was brewed—giving birth to the sacred ritual that awakens the entire world.",
+      "seed": 10108,
+      "camera_motion": "pan_left"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+jsonschema>=4.20.0
+requests>=2.31.0
+python-dotenv>=1.0.0
+imageio-ffmpeg>=0.4.9

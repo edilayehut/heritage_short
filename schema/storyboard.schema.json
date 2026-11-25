@@ -1,0 +1,110 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HeritageShortStoryboard",
+  "description": "Strict JSON Schema for the Heritage Short AI film pipeline storyboard contract.",
+  "type": "object",
+  "required": [
+    "title",
+    "language",
+    "character_sheet_prompt",
+    "music_cue",
+    "shots"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Title of the short film."
+    },
+    "language": {
+      "type": "string",
+      "minLength": 2,
+      "description": "Target narration language (e.g. Amharic, Oromo, Swahili)."
+    },
+    "character_sheet_prompt": {
+      "type": "string",
+      "minLength": 10,
+      "description": "Master visual description for consistent character generation across shots."
+    },
+    "music_cue": {
+      "type": "string",
+      "minLength": 5,
+      "description": "Atmospheric musical direction guiding BGM selection or synthesis."
+    },
+    "total_duration_sec": {
+      "type": "number",
+      "minimum": 60,
+      "maximum": 90,
+      "description": "Target film runtime in seconds (60-90 seconds)."
+    },
+    "shots": {
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 12,
+      "description": "Ordered sequence of 8 to 12 shots comprising the film.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "duration_sec",
+          "visual_prompt",
+          "motion_prompt",
+          "narration_text",
+          "english_subtitle",
+          "seed",
+          "camera_motion"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^shot_[0-9]{2}$",
+            "description": "Unique identifier formatted as shot_01, shot_02, etc."
+          },
+          "duration_sec": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 30,
+            "description": "Duration of this shot in seconds."
+          },
+          "visual_prompt": {
+            "type": "string",
+            "minLength": 10,
+            "description": "Detailed text prompt for keyframe generation with character consistency cues."
+          },
+          "motion_prompt": {
+            "type": "string",
+            "minLength": 3,
+            "description": "Motion guide for video generation model (Wan 2.2 TI2V-5B)."
+          },
+          "narration_text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Voiceover narration script in target language."
+          },
+          "english_subtitle": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Burned-in English subtitle translation."
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Deterministic random seed for image/video generation."
+          },
+          "camera_motion": {
+            "type": "string",
+            "enum": [
+              "zoom_in",
+              "zoom_out",
+              "pan_left",
+              "pan_right"
+            ],
+            "description": "Camera motion behavior for video generation and Ken Burns fallback."
+          }
+        }
+      }
+    }
+  }
+}
