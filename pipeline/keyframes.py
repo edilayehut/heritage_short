@@ -8,10 +8,12 @@ Supports Cloudflare Workers AI FLUX model (@cf/black-forest-labs/flux-1-schnell
 or @cf/black-forest-labs/flux-2-klein) with automatic high-res visual fallback.
 """
 
+import argparse
+import base64
 import os
 import time
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 import requests
 
@@ -36,8 +38,6 @@ def call_cloudflare_flux(
     seed: int,
     output_path: Path,
     model: str = MODEL_FLUX_SCHNELL,
-    width: int = 1280,
-    height: int = 720,
 ) -> None:
     """Call Cloudflare Workers AI FLUX endpoint with retry logic."""
     account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
@@ -51,12 +51,10 @@ def call_cloudflare_flux(
         "Authorization": f"Bearer {api_token}",
         "Content-Type": "application/json",
     }
+    # Cloudflare FLUX schema strictly allows prompt and steps (max 8)
     payload = {
-        "prompt": prompt,
-        "seed": seed,
+        "prompt": prompt[:2040],
         "steps": 4,
-        "width": width,
-        "height": height,
     }
 
     def _post():
@@ -75,7 +73,6 @@ def call_cloudflare_flux(
         try:
             data = response.json()
             if "result" in data and "image" in data["result"]:
-                import base64
                 img_data = base64.b64decode(data["result"]["image"])
                 with open(output_path, "wb") as f:
                     f.write(img_data)
@@ -132,17 +129,23 @@ def generate_fallback_keyframe(
     run_ffmpeg(args)
 
 
-def run_keyframes(storyboard: Dict[str, Any]) -> None:
-    """Generate character reference sheet and all shot keyframes."""
+def run_keyframes(storyboard: Dict[str, Any], target_shot_id: Optional[str] = None, force: bool = False) -> None:
+    """Generate character reference sheet and shot keyframes."""
     ensure_output_dirs()
     out_dir = OUTPUT_SUBDIRS["keyframes"]
     cf_creds_available = bool(
         os.getenv("CLOUDFLARE_ACCOUNT_ID") and os.getenv("CLOUDFLARE_API_TOKEN")
     )
 
-    print(f"\n=== [STAGE: KEYFRAMES] (Character Sheet + {len(storyboard['shots'])} shots) ===")
+    shots_to_run = storyboard["shots"]
+    if target_shot_id:
+        shots_to_run = [s for s in storyboard["shots"] if s["id"] == target_shot_id]
+        if not shots_to_run:
+            raise ValueError(f"Shot ID '{target_shot_id}' not found in storyboard.")
 
-    # 1. Character reference sheet
+    print(f"\n=== [STAGE: KEYFRAMES] (Target: {target_shot_id or 'All'} | {len(shots_to_run)} shot(s)) ===")
+
+    # 1. Character reference sheet (ensure it exists)
     char_prompt = storyboard["character_sheet_prompt"]
     char_sheet_file = out_dir / "character_sheet.png"
     char_sheet_payload = {
@@ -153,9 +156,9 @@ def run_keyframes(storyboard: Dict[str, Any]) -> None:
     }
     char_sheet_hash = compute_sha256(char_sheet_payload)
 
-    if is_cached(char_sheet_file, char_sheet_hash, stage="keyframes", shot_id="character_sheet"):
+    if not force and is_cached(char_sheet_file, char_sheet_hash, stage="keyframes", shot_id="character_sheet"):
         pass
-    else:
+    elif not target_shot_id or not char_sheet_file.exists():
         t0 = time.time()
         used_model = MODEL_FLUX_SCHNELL
         status = "success"
@@ -201,13 +204,13 @@ def run_keyframes(storyboard: Dict[str, Any]) -> None:
             seed=42000,
             latency_ms=latency_ms,
             status=status,
-            estimated_cost_usd=0.003 if "api" in status else 0.0,
+            estimated_cost_usd=0.003 if status == "success" else 0.0,
             error=err_msg
         )
         print(f"[GENERATED] keyframes character_sheet -> {char_sheet_file.name} ({latency_ms}ms)")
 
     # 2. Per-shot keyframes
-    for shot in storyboard["shots"]:
+    for shot in shots_to_run:
         shot_id = shot["id"]
         visual_prompt = shot["visual_prompt"]
         seed = int(shot["seed"])
@@ -221,9 +224,9 @@ def run_keyframes(storyboard: Dict[str, Any]) -> None:
             "visual_prompt": visual_prompt,
             "seed": seed,
         }
-        current_hash = compute_sha256(shot_payload, upstream_files=[char_sheet_file])
+        current_hash = compute_sha256(shot_payload, upstream_files=[char_sheet_file] if char_sheet_file.exists() else None)
 
-        if is_cached(out_file, current_hash, stage="keyframes", shot_id=shot_id):
+        if not force and is_cached(out_file, current_hash, stage="keyframes", shot_id=shot_id):
             continue
 
         t0 = time.time()
@@ -271,12 +274,17 @@ def run_keyframes(storyboard: Dict[str, Any]) -> None:
             seed=seed,
             latency_ms=latency_ms,
             status=status,
-            estimated_cost_usd=0.003 if "api" in status else 0.0,
+            estimated_cost_usd=0.003 if status == "success" else 0.0,
             error=err_msg
         )
-        print(f"[GENERATED] keyframes {shot_id} -> {out_file.name} ({latency_ms}ms)")
+        print(f"[GENERATED] keyframes {shot_id} ({used_model}) -> {out_file.name} ({latency_ms}ms)")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Generate character reference sheet and shot keyframes.")
+    parser.add_argument("--shot-id", help="Target single shot ID (e.g. shot_01)")
+    parser.add_argument("--force", action="store_true", help="Force regeneration, ignoring cache")
+    args = parser.parse_args()
+
     sb = validate_storyboard()
-    run_keyframes(sb)
+    run_keyframes(sb, target_shot_id=args.shot_id, force=args.force)

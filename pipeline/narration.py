@@ -4,11 +4,15 @@ Generates per-shot narration audio files in outputs/narration/{shot_id}.wav.
 Implements deterministic SHA-256 caching and fallback audio synthesis.
 """
 
+import argparse
+import base64
 import math
 import os
+import subprocess
+import tempfile
 import time
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 import requests
 
@@ -24,7 +28,7 @@ from pipeline.utils import (
     write_cache_sidecar,
 )
 
-MODEL_NAME = "gemini-3.8-flash"
+MODEL_NAME = "gemini-3.8-flash-tts"
 API_URL_TEMPLATE = (
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
 )
@@ -37,53 +41,72 @@ def generate_shot_narration_api(
     seed: int,
     output_path: Path,
 ) -> None:
-    """Call Gemini 3.8 Flash TTS API with retry logic to generate speech audio."""
+    """Call Gemini TTS API with retry logic to generate speech audio."""
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise ValueError("GEMINI_API_KEY is not set.")
 
-    url = API_URL_TEMPLATE.format(model=MODEL_NAME, api_key=api_key)
-    prompt = (
-        f"Perform voiceover narration in {language} for the following text. "
-        f"Speak with emotional resonance, clarity, and authentic pacing:\n\n{text}"
-    )
-    payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": {
-                        "voiceName": "Puck"
+    models_to_try = [MODEL_NAME, "gemini-3.8-flash", "gemini-2.5-flash-preview-tts"]
+    last_err = None
+
+    for model in models_to_try:
+        url = API_URL_TEMPLATE.format(model=model, api_key=api_key)
+        prompt = (
+            f"Perform voiceover narration in {language} for the following text. "
+            f"Speak with emotional resonance, clarity, and authentic pacing:\n\n{text}"
+        )
+        payload = {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+                "speechConfig": {
+                    "voiceConfig": {
+                        "prebuiltVoiceConfig": {
+                            "voiceName": "Puck"
+                        }
                     }
-                }
+                },
+                "seed": seed,
             },
-            "seed": seed,
-        },
-    }
-    headers = {"Content-Type": "application/json"}
+        }
+        headers = {"Content-Type": "application/json"}
 
-    def _post():
-        res = requests.post(url, json=payload, headers=headers, timeout=60)
-        res.raise_for_status()
-        return res.json()
+        def _post():
+            res = requests.post(url, json=payload, headers=headers, timeout=60)
+            res.raise_for_status()
+            return res.json()
 
-    res_json = retry_with_backoff(_post, description=f"Gemini TTS for {shot_id}")
-    # Extract audio bytes if returned
-    try:
-        parts = res_json["candidates"][0]["content"]["parts"]
-        for p in parts:
-            inline_data = p.get("inlineData")
-            if inline_data and "data" in inline_data:
-                import base64
-                audio_bytes = base64.b64decode(inline_data["data"])
-                with open(output_path, "wb") as f:
-                    f.write(audio_bytes)
-                return
-    except Exception as parse_err:
-        raise RuntimeError(f"Failed to extract audio from Gemini TTS response: {parse_err}")
+        try:
+            res_json = retry_with_backoff(_post, description=f"Gemini TTS ({model}) for {shot_id}")
+            parts = res_json.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+            for p in parts:
+                inline_data = p.get("inlineData")
+                if inline_data and "data" in inline_data:
+                    raw_bytes = base64.b64decode(inline_data["data"])
+                    # Standardize into clean 44.1kHz 16-bit PCM WAV using FFmpeg
+                    with tempfile.NamedTemporaryFile("wb", suffix=".raw", delete=False) as tmp:
+                        tmp.write(raw_bytes)
+                        tmp_path = Path(tmp.name)
+                    try:
+                        args = [
+                            "-y",
+                            "-i", str(tmp_path),
+                            "-ar", "44100",
+                            "-ac", "2",
+                            "-c:a", "pcm_s16le",
+                            str(output_path)
+                        ]
+                        run_ffmpeg(args)
+                    finally:
+                        if tmp_path.exists():
+                            tmp_path.unlink()
+                    return
+        except Exception as e:
+            last_err = e
+            print(f"[NARRATION API WARNING] Model {model} failed: {e}. Trying fallback model...")
+            continue
 
-    raise RuntimeError("No audio inlineData returned in Gemini TTS response.")
+    raise RuntimeError(f"All Gemini TTS models failed: {last_err}")
 
 
 def generate_fallback_narration(
@@ -116,16 +139,22 @@ def generate_fallback_narration(
     run_ffmpeg(args)
 
 
-def run_narration(storyboard: Dict[str, Any]) -> None:
-    """Generate narration audio for all shots in the storyboard."""
+def run_narration(storyboard: Dict[str, Any], target_shot_id: Optional[str] = None, force: bool = False) -> None:
+    """Generate narration audio for shots in the storyboard."""
     ensure_output_dirs()
     out_dir = OUTPUT_SUBDIRS["narration"]
     language = storyboard.get("language", "Amharic")
     api_key_available = bool(os.getenv("GEMINI_API_KEY"))
 
-    print(f"\n=== [STAGE: NARRATION] ({len(storyboard['shots'])} shots, language: {language}) ===")
+    shots_to_run = storyboard["shots"]
+    if target_shot_id:
+        shots_to_run = [s for s in storyboard["shots"] if s["id"] == target_shot_id]
+        if not shots_to_run:
+            raise ValueError(f"Shot ID '{target_shot_id}' not found in storyboard.")
 
-    for shot in storyboard["shots"]:
+    print(f"\n=== [STAGE: NARRATION] ({len(shots_to_run)} shot(s), language: {language}) ===")
+
+    for shot in shots_to_run:
         shot_id = shot["id"]
         narration_text = shot["narration_text"]
         duration_sec = float(shot["duration_sec"])
@@ -145,10 +174,10 @@ def run_narration(storyboard: Dict[str, Any]) -> None:
         current_hash = compute_sha256(input_payload)
 
         # Check cache sidecar
-        if is_cached(out_file, current_hash, stage="narration", shot_id=shot_id):
+        if not force and is_cached(out_file, current_hash, stage="narration", shot_id=shot_id):
             continue
 
-        # Cache miss: generate artifact
+        # Cache miss or forced: generate artifact
         t0 = time.time()
         used_model = MODEL_NAME
         status = "success"
@@ -191,12 +220,17 @@ def run_narration(storyboard: Dict[str, Any]) -> None:
             seed=seed,
             latency_ms=latency_ms,
             status=status,
-            estimated_cost_usd=0.0001 if "api" in status else 0.0,
+            estimated_cost_usd=0.0001 if status == "success" else 0.0,
             error=err_msg
         )
-        print(f"[GENERATED] narration {shot_id} -> {out_file.name} ({latency_ms}ms)")
+        print(f"[GENERATED] narration {shot_id} ({used_model}) -> {out_file.name} ({latency_ms}ms)")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Generate per-shot audio narration.")
+    parser.add_argument("--shot-id", help="Target single shot ID (e.g. shot_01)")
+    parser.add_argument("--force", action="store_true", help="Force regeneration, ignoring cache")
+    args = parser.parse_args()
+
     sb = validate_storyboard()
-    run_narration(sb)
+    run_narration(sb, target_shot_id=args.shot_id, force=args.force)
