@@ -46,17 +46,20 @@ def generate_shot_narration_api(
     if not api_key:
         raise ValueError("GEMINI_API_KEY is not set.")
 
-    models_to_try = [MODEL_NAME, "gemini-3.8-flash", "gemini-2.5-flash-preview-tts"]
+    models_to_try = [
+        MODEL_NAME,
+        "gemini-3.8-flash-lite-tts",
+        "gemini-3.1-flash-tts-preview",
+        "gemini-2.5-flash-preview-tts",
+    ]
     last_err = None
 
     for model in models_to_try:
         url = API_URL_TEMPLATE.format(model=model, api_key=api_key)
-        prompt = (
-            f"Perform voiceover narration in {language} for the following text. "
-            f"Speak with emotional resonance, clarity, and authentic pacing:\n\n{text}"
-        )
+        # Dedicated TTS models speak input text verbatim. Do not prepend English instructions,
+        # otherwise the TTS engine will speak those instructions out loud.
         payload = {
-            "contents": [{"parts": [{"text": prompt}]}],
+            "contents": [{"parts": [{"text": text.strip()}]}],
             "generationConfig": {
                 "responseModalities": ["AUDIO"],
                 "speechConfig": {
@@ -83,8 +86,10 @@ def generate_shot_narration_api(
                 inline_data = p.get("inlineData")
                 if inline_data and "data" in inline_data:
                     raw_bytes = base64.b64decode(inline_data["data"])
+                    mime_type = inline_data.get("mimeType", "")
+                    ext = ".wav" if ("wav" in mime_type or raw_bytes.startswith(b"RIFF")) else ".raw"
                     # Standardize into clean 44.1kHz 16-bit PCM WAV using FFmpeg
-                    with tempfile.NamedTemporaryFile("wb", suffix=".raw", delete=False) as tmp:
+                    with tempfile.NamedTemporaryFile("wb", suffix=ext, delete=False) as tmp:
                         tmp.write(raw_bytes)
                         tmp_path = Path(tmp.name)
                     try:
@@ -224,6 +229,8 @@ def run_narration(storyboard: Dict[str, Any], target_shot_id: Optional[str] = No
             error=err_msg
         )
         print(f"[GENERATED] narration {shot_id} ({used_model}) -> {out_file.name} ({latency_ms}ms)")
+        if api_key_available:
+            time.sleep(1.0)
 
 
 if __name__ == "__main__":
