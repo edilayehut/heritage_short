@@ -108,10 +108,10 @@ Sound balance is automated according to broadcast specifications:
 
 ## 6. Audience Intent, Narrative Rhythm & Thematic Architecture
 
-### 6.1 Target Audience & Core Intent
-The short film *"የእናት ቅርስ፡ የፍቅርና የእንክብካቤ ሀብት (The Mother's Legacy)"* is designed for multi-generational families, diaspora communities, and young professionals navigating the friction between modern economic ambition and filial responsibility.
-
-Its primary emotional intent is to spark contemplative reflection on eldercare, familial presence, and what constitutes enduring wealth. Rather than preaching, it uses a time-honored Ethiopian storytelling archetype to illustrate that physical, loving presence beside aging parents is an irreplaceable gift that money cannot substitute.
+### 6.1 Target Audience & Viewing Context
+- **Target Audience:** Ethiopian family members (parents, siblings, extended relatives across generations) and young Ethiopian diaspora/tech peers.
+- **Viewing Context:** Distributed across mobile devices via messaging channels like WhatsApp and Telegram (optimized for `9:16` vertical video), and shared on YouTube or desktop monitors (cinematic `16:9` widescreen).
+- **Intended Emotional Takeaway:** Warmth, quiet reflection, and a gentle reminder that genuine presence, loving attention, and filial care for aging parents fundamentally outweigh material accumulation.
 
 ### 6.2 Narrative Arc & Pacing (75s Runtime + 3s End Card)
 The narrative is calibrated across 9 shots (averaging 8.3 seconds per shot) to provide deliberate, unhurried emotional pacing:
@@ -128,4 +128,31 @@ Natural Amharic speech cadence requires rhythmic breathing room to preserve emot
 - The assembly engine dynamically calculates `effective_duration = audio_duration + 0.5s`.
 - Both Ken Burns video synthesis and timeline cut markers expand automatically.
 - Audio tracks are padded with calibrated silence (`apad`), guaranteeing zero drift across video concatenations and subtitle synchronization.
+
+---
+
+## 7. User Testing & Iterative Design
+
+### 7.1 User Test 1: Radio Cut & Early Keyframe Review
+We screened the early radio-cut preview and keyframe assembly with 3 representative target viewers across Addis Ababa and the Ethiopian diaspora:
+
+1. **Tester 1 (Older Sister, 34, Addis Ababa — watched on mobile):**
+   - *Feedback:* Felt the native Amharic voiceover cadence and emotional weight landed very well. However, noted that extra background figures in a couple of scene generations diluted the private, intimate focus of the family drama.
+2. **Tester 2 (Close Friend / Peer, 28, Addis Ababa — watched on laptop):**
+   - *Feedback:* Praised the narrative arc and the warm tone of the voiceover, but pointed out that the burned-in English subtitles were oversized (`FontSize=22-24`), dominating the lower third and obscuring visual compositions.
+3. **Tester 3 (Cousin, 31, Diaspora — watched on phone):**
+   - *Feedback:* Connected immediately with the story's moral core regarding distance and eldercare. Confirmed that tighter, crowd-free character framing and subtler subtitles would give the film a significantly more cinematic feel.
+
+### 7.2 Changes Implemented After User Test 1
+1. **Strict Character Count Constraints in `storyboard.json`:**
+   - Rewrote `character_sheet_prompt` and every single `visual_prompt` to strictly enforce character boundaries:
+     - Shot 1: Exactly 1 person (the elderly mother alone outside her cottage).
+     - Shot 2: Exactly 2 people (elder son on left, younger son on right, no city crowds).
+     - Shot 3: Exactly 2 people (elderly mother and younger son at bedside, empty doorway).
+     - Shots 4, 5: Exactly 3 people (mother and two sons, private domestic room).
+     - Shots 6, 8, 9: Exactly 2 people (two brothers alone, no funeral crowds or bystanders).
+     - Shot 7: 0 people (macro still-life of the open wooden box and letter).
+2. **Subtitle Typography Refinement in `pipeline/assemble.py`:**
+   - Reduced subtitle `FontSize` from `24`/`22` down to `16` (a ~27–33% reduction).
+   - Set `MarginV=35` with subtle `Outline=1` and `Shadow=1` for balanced legibility without visual obstruction on both 16:9 and 9:16 viewports.
 

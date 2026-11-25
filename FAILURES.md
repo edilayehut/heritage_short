@@ -26,6 +26,11 @@
 - **Symptom:** Adding narration on top of ducked music produced momentary digital clipping above 0.0 dBFS.
 - **Mitigation:** Routed the composite audio stream through the EBU R128 `loudnorm` filter with True Peak limiting (`TP=-1.5`), eliminating inter-sample peaks.
 
+### Failure 5: Gemini TTS Reading English Prompt Wrappers Aloud
+- **Symptom:** In `radio_cut.mp4`, between some shots, an English voice spoke: *"Perform voiceover narration in Amharic for the following text. Speak with emotional resonance, clarity, and authentic pacing:"* prior to reading the Amharic text.
+- **Root Cause:** Gemini dedicated TTS endpoints (`gemini-3.8-flash-tts`, `gemini-3.8-flash-lite-tts`) are pure synthesis engines rather than conversational chat models. When prompt instructions are bundled into `contents[0].parts[0].text`, the model synthesizes every character verbatim, verbalizing the English instructions.
+- **Fix:** Stripped the prompt wrapper completely from `contents`, passing only raw stripped Amharic `narration_text`. Standardized incoming audio stream handling with `.wav` extensions to ensure clean FFmpeg demuxing, and regenerated all narration tracks with `--force`.
+
 ---
 
 ## 2. Edge Case Matrix

@@ -339,7 +339,7 @@ def assemble_radio_cut(
         last_kf = keyframes_dir / f"{storyboard['shots'][-1]['id']}.png"
         f.write(f"file '{last_kf.resolve()}'\n")
 
-    sub_arg = f"subtitles='{subtitles_path.resolve()}':force_style='FontSize=24,PrimaryColour=&H00FFFFFF,Outline=2,BorderStyle=3'"
+    sub_arg = f"subtitles='{subtitles_path.resolve()}':force_style='FontSize=16,PrimaryColour=&H00FFFFFF,Outline=1,Shadow=1,MarginV=35'"
     vf = f"scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,{sub_arg}"
 
     args = [
@@ -379,7 +379,7 @@ def assemble_final_16x9(
             f.write(f"file '{sv.resolve()}'\n")
         f.write(f"file '{end_card_path.resolve()}'\n")
 
-    sub_arg = f"subtitles='{subtitles_path.resolve()}':force_style='FontSize=22,PrimaryColour=&H00FFFFFF,Outline=2,BorderStyle=3'"
+    sub_arg = f"subtitles='{subtitles_path.resolve()}':force_style='FontSize=16,PrimaryColour=&H00FFFFFF,Outline=1,Shadow=1,MarginV=35'"
     vf = f"scale=1920:1080,{sub_arg}"
 
     args = [

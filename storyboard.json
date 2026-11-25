@@ -1,14 +1,14 @@
 {
   "title": "የእናት ቅርስ፡ የፍቅርና የእንክብካቤ ሀብት (The Mother's Legacy)",
   "language": "Amharic",
-  "character_sheet_prompt": "An elderly Ethiopian mother in her late 70s, gentle weathered face with compassionate warm brown eyes, wearing a traditional handspun white cotton kemis and draped netela shawl with subtle green and gold borders; alongside her two sons in their late 20s and early 30s—the elder in modern crisp urban attire with a gold wristwatch, the younger in simple modest traditional cotton tunic with caring empathetic eyes, warm authentic Ethiopian family aesthetics, cinematic photorealistic lighting, 8k resolution.",
+  "character_sheet_prompt": "Character reference sheet defining strictly the only three characters in the story (maximum 3 people total, no background figures or crowds): 1) An elderly Ethiopian mother in her late 70s, gentle weathered face with compassionate warm brown eyes, wearing a traditional handspun white cotton kemis and draped netela shawl with subtle green and gold borders; 2) Her elder son in his early 30s in crisp modern urban attire with a gold wristwatch; 3) Her younger son in his late 20s in a modest simple traditional cotton tunic with caring empathetic eyes. Warm authentic Ethiopian family aesthetics, cinematic photorealistic lighting, 8k resolution.",
   "music_cue": "Soulful acoustic Ethiopian masenqo and krar strings woven with gentle nylon guitar and warm contemplative cello drones, poignant emotional family drama score, 72 BPM, tender and reflective.",
   "total_duration_sec": 75,
   "shots": [
     {
       "id": "shot_01",
       "duration_sec": 8,
-      "visual_prompt": "Cinematic establishing shot of a quiet traditional highland Ethiopian village homestead at sunrise, warm morning mist floating above rolling acacia hills, an elderly mother in a white cotton netela seated peacefully outside her modest stone cottage.",
+      "visual_prompt": "Cinematic establishing shot of a quiet traditional highland Ethiopian village homestead at sunrise, warm morning mist floating above rolling acacia hills. Exactly one person only: the elderly mother sitting entirely alone in her white cotton netela outside her modest stone cottage, completely solitary, no other people, no bystanders, no background crowd.",
       "motion_prompt": "Slow cinematic push-in towards the elderly mother resting quietly in the golden morning light.",
       "narration_text": "በአንድ መንደር ውስጥ፣ አንዲት አዛውንት እናት ከሁለት የተለያየ ኑሮ ካላቸው ወንድማማች ልጆቿ ጋር ትኖር ነበር።",
       "english_subtitle": "In a quiet village, an elderly mother lived with her two sons who walked very different paths in life.",
@@ -18,7 +18,7 @@
     {
       "id": "shot_02",
       "duration_sec": 8,
-      "visual_prompt": "Split thematic composition: on the left, the elder son in a tailored modern suit on a busy city phone call surrounded by wealth; on the right, the younger son in simple rustic clothes tending the family garden with gentle care, natural soft contrast lighting.",
+      "visual_prompt": "Split thematic composition with exactly two people only: on the left side, the elder son alone in a tailored suit on a phone call with zero bystanders; on the right side, the younger son alone in simple rustic clothes tending the family garden with zero bystanders. Strictly only these two brothers, no extra people, no background crowd, natural soft contrast lighting.",
       "motion_prompt": "Smooth horizontal camera pan from the busy wealthy elder brother across to the humble younger brother.",
       "narration_text": "ታላቁ ልጇ በከተማ ሀብታም ነጋዴ ሆነ፤ ትንሹ ልጇ ግን በድህነትና በትህትና ይኖር ነበር።",
       "english_subtitle": "The elder son became a wealthy merchant in the city, while the younger lived in humble simplicity.",
@@ -28,7 +28,7 @@
     {
       "id": "shot_03",
       "duration_sec": 9,
-      "visual_prompt": "Dimly lit rustic bedroom with warm candlelight, the frail mother resting under woven quilts, the younger son sitting on a stool beside her, tenderly feeding her warm herbal broth with deep devotion, empty doorway showing elder brother's absence.",
+      "visual_prompt": "Dimly lit rustic bedroom with warm candlelight featuring exactly two people only: the frail elderly mother resting under woven quilts, and the younger son sitting alone on a stool beside her, tenderly feeding her warm herbal broth with deep devotion. An empty doorway in the background confirms the elder brother's absence. Strictly two people only, no other family members, no bystanders.",
       "motion_prompt": "Slow gentle zoom in on the younger son holding his mother's frail hand with loving devotion.",
       "narration_text": "እናታቸው በጣም በታመመች ጊዜ፣ ታላቁ በሥራ ተጠምዶ አልመጣም፤ ታናሹ ግን ከአጠገቧ ሳይለይ ሌት ተቀን ተንከባከባት።",
       "english_subtitle": "When their mother fell gravely ill, the elder was too busy to visit, but the younger never left her bedside.",
@@ -38,7 +38,7 @@
     {
       "id": "shot_04",
       "duration_sec": 8,
-      "visual_prompt": "Close-up of the mother's trembling, weathered hands lifting an antique, dark hand-carved wooden keepsake box with brass latches, presenting it reverently to her two sons sitting before her bed, dramatic warm rim lighting.",
+      "visual_prompt": "Intimate bedroom scene with exactly three people only: the mother's trembling, weathered hands lifting an antique hand-carved wooden keepsake box with brass latches, presenting it reverently to her two sons sitting directly before her bed. Strictly these three family members only, completely private domestic room, no bystanders, no other people present.",
       "motion_prompt": "Camera drifts slowly left focusing on the carved textures of the ancient wooden box as it is handed over.",
       "narration_text": "አንድ ቀን እናታቸው ሁለቱንም ወደ መኝታዋ ጠርታ፣ በአደራ የተቆለፈ አንድ ያረጀ የእንጨት ሳጥን ሰጠቻቸው።",
       "english_subtitle": "One day, she called both sons to her bedside and entrusted them with an ancient carved wooden box.",
@@ -48,7 +48,7 @@
     {
       "id": "shot_05",
       "duration_sec": 8,
-      "visual_prompt": "Close-up of the mother's serene, loving face framed by her white netela, whispering parting words with immense warmth and quiet dignity, soft golden dust motes illuminated in the sunbeam.",
+      "visual_prompt": "Close-up of the elderly mother's serene, loving face framed by her white netela, whispering parting words with immense warmth and quiet dignity, while her two sons listen attentively beside her bed. Exactly three people in the scene total, completely private room, no bystanders, no extra people, soft golden sunbeams.",
       "motion_prompt": "Slow zoom out from the mother's tender gaze revealing both sons listening in reverent silence.",
       "narration_text": "ውድ ልጆቼ፣ ይህን ሚስጥራዊ የቅርስ ሳጥን እኔ ከሞትኩ በኋላ እንድትከፍቱት ቃል ግቡልኝ አለቻቸው።",
       "english_subtitle": "'My beloved sons, promise me that you will open this sacred heirloom box only after I have passed away.'",
@@ -58,7 +58,7 @@
     {
       "id": "shot_06",
       "duration_sec": 8,
-      "visual_prompt": "The quiet courtyard after the funeral procession, both brothers dressed in mourning attire standing over a small wooden table, their hands meeting as they prepare to unlatch the aged wooden box together.",
+      "visual_prompt": "The quiet, solitary courtyard after the funeral with exactly two people only: both brothers dressed in dark mourning attire standing alone over a small wooden table, their hands meeting to unlatch the aged wooden box together. Completely empty courtyard, no funeral crowd, no mourners, no bystanders.",
       "motion_prompt": "Intimate slow push-in as the brass clasp of the heirloom box is gently unlatched by trembling fingers.",
       "narration_text": "ከጥቂት ቀናት በኋላ እናታቸው አረፈች፤ ሁለቱም ወንድማማቾች በከባድ ኀዘን ተውጠው ያንን አሮጌ ሳጥን አብረው ከፈቱት።",
       "english_subtitle": "Days later, their mother passed away; with heavy hearts, both brothers opened the aged wooden box together.",
@@ -68,7 +68,7 @@
     {
       "id": "shot_07",
       "duration_sec": 8,
-      "visual_prompt": "Overhead top-down macro shot looking inside the opened velvet-lined box: completely empty of coins or jewelry, holding only a single folded parchment letter written in elegant handwritten Amharic script.",
+      "visual_prompt": "Overhead top-down macro shot looking inside the opened velvet-lined antique box: completely empty of coins or jewelry, containing only a single folded parchment letter written in elegant handwritten Amharic script. Zero people in frame, purely still-life macro focus on the carved wood, velvet lining, and aged paper.",
       "motion_prompt": "Smooth right tracking shot scanning across the empty wooden interior to rest upon the folded letter.",
       "narration_text": "በሳጥኑ ውስጥ ምንም ወርቅ ወይም ገንዘብ አልነበረም፤ የተጻፈ አንድ ነጠላ ደብዳቤ ብቻ ተቀምጦ አገኙ።",
       "english_subtitle": "Inside lay neither gold nor silver coins, but only a single handwritten letter penned by their mother.",
@@ -78,7 +78,7 @@
     {
       "id": "shot_08",
       "duration_sec": 9,
-      "visual_prompt": "Medium close-up of the elder wealthy son reading the parchment letter, tears streaming down his face as immense remorse and realization wash over him, younger brother placing a supportive hand on his trembling shoulder.",
+      "visual_prompt": "Medium close-up of exactly two people only: the elder wealthy son reading the parchment letter, tears streaming down his face in deep remorse, while the younger brother stands beside him placing a supportive hand on his trembling shoulder. Strictly the two brothers alone, no other people, no bystanders.",
       "motion_prompt": "Slow emotional zoom in on the elder son weeping openly as he grips the mother's handwritten letter.",
       "narration_text": "ልጆቼ፣ እውነተኛ ሀብት በገንዘብ አይለካም፤ በፍቅርና በእንክብካቤ እንጂ የሚለውን ቃል ሲያነብ ታላቁ ልጅ አለቀሰ።",
       "english_subtitle": "'My children, true wealth is not measured in money, but in love and care'—reading this, the elder wept bitterly.",
@@ -88,7 +88,7 @@
     {
       "id": "shot_09",
       "duration_sec": 9,
-      "visual_prompt": "Wide evocative twilight shot of the two brothers embracing outside their mother's humble home under a vast starry Ethiopian sky, the warm glow of the open doorway symbolizing enduring maternal love and family reconciliation.",
+      "visual_prompt": "Wide evocative twilight shot of exactly two people only: the two brothers embracing outside their mother's humble home under a vast starry Ethiopian sky, warm glow from the doorway. Strictly the two brothers alone in the twilight landscape, no bystanders, no extra figures, symbolizing enduring family reconciliation.",
       "motion_prompt": "Slow aerial zoom out ascending into the twilight sky as the brothers stand united in understanding.",
       "narration_text": "አንዳንድ ጊዜ በዓለም ላይ ከሁሉ የላቀው ታላቅ ስጦታ ገንዘብ ሳይሆን፣ ለምንወዳቸው ሰዎች አጠገባቸው መገኘት ነው።",
       "english_subtitle": "Sometimes, the greatest gift in this world is not money, but our heartfelt presence beside those we love.",
