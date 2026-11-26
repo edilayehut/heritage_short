@@ -282,7 +282,7 @@ def create_master_soundtrack(
         f"[0:a]volume=1.0[voice];"
         f"[1:a]volume=0.25[music_pre];"
         f"[music_pre][voice]sidechaincompress=threshold=0.03:ratio=4.0:attack=100:release=600[music_ducked];"
-        f"[music_ducked][voice]amix=inputs=2:weights='1 1':dropout_transition=0[mix];"
+        f"[music_ducked][voice]amix=inputs=2:weights='1 1':dropout_transition=0:duration=longest[mix];"
         f"[mix]loudnorm=I=-16:TP=-1.5:LRA=11[master]"
     )
 
@@ -299,22 +299,160 @@ def create_master_soundtrack(
     run_ffmpeg(args)
 
 
-def create_end_card(output_path: Path, width: int = 1920, height: int = 1080, duration: float = 3.0) -> None:
-    """Synthesize a 3-second minimalist end card stating 'Made with AI'."""
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+def render_end_card_frame(png_path: Path, width: int = 1920, height: int = 1080) -> Path:
+    """Render crisp, high-contrast end-card PNG frame with centered typography.
+
+    Line 1 (Title): 'የእናት ቅርስ — The Mother's Legacy'
+    Line 2 (Mandatory Disclosure): 'Made with AI (Gemini TTS, Cloudflare FLUX, FFmpeg)'
+    """
+    png_path.parent.mkdir(parents=True, exist_ok=True)
+    title_text = "የእናት ቅርስ — The Mother's Legacy"
+
+    is_vertical = width < height
+    if is_vertical:
+        disclosure_lines = ["Made with AI", "(Gemini TTS, Cloudflare FLUX, FFmpeg)"]
+        card_text = f"{title_text}\n\n" + "\n".join(disclosure_lines)
+    else:
+        disclosure_lines = ["Made with AI (Gemini TTS, Cloudflare FLUX, FFmpeg)"]
+        card_text = f"{title_text}\n\n{disclosure_lines[0]}"
+
+    # 1. Try PIL / Pillow first if available
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+        img = Image.new("RGB", (width, height), color=(10, 12, 16))
+        draw = ImageDraw.Draw(img)
+
+        font_paths = [
+            "/System/Library/Fonts/Supplemental/KefaIII.ttf",
+            "/System/Library/Fonts/GeezaPro.ttc",
+            "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+            "/Library/Fonts/Arial Unicode.ttf",
+        ]
+        font_file = next((fp for fp in font_paths if os.path.isfile(fp)), None)
+
+        base_dim = width if is_vertical else height
+        font_title_size = int(base_dim * 0.040)
+        font_sub_size = int(base_dim * 0.028)
+        try:
+            f_title = ImageFont.truetype(font_file, font_title_size) if font_file else ImageFont.load_default()
+            f_sub = ImageFont.truetype(font_file, font_sub_size) if font_file else ImageFont.load_default()
+        except Exception:
+            f_title = ImageFont.load_default()
+            f_sub = ImageFont.load_default()
+
+        bbox1 = draw.textbbox((0, 0), title_text, font=f_title)
+        w1, h1 = bbox1[2] - bbox1[0], bbox1[3] - bbox1[1]
+
+        sub_boxes = [draw.textbbox((0, 0), line, font=f_sub) for line in disclosure_lines]
+        sub_dims = [(b[2] - b[0], b[3] - b[1]) for b in sub_boxes]
+
+        spacing = int(base_dim * 0.03)
+        sub_spacing = int(base_dim * 0.015)
+        total_sub_h = sum(h for _, h in sub_dims) + sub_spacing * (len(sub_dims) - 1)
+        total_h = h1 + spacing + total_sub_h
+
+        y_curr = (height - total_h) // 2
+        draw.text(((width - w1) // 2, y_curr), title_text, fill=(255, 255, 255), font=f_title)
+
+        y_curr += h1 + spacing
+        for line, (w, h) in zip(disclosure_lines, sub_dims):
+            draw.text(((width - w) // 2, y_curr), line, fill=(215, 220, 225), font=f_sub)
+            y_curr += h + sub_spacing
+
+        img.save(str(png_path), format="PNG")
+        return png_path
+    except ImportError:
+        pass
+
+    # 2. Deterministic FFmpeg rendering using text file and system Ethiopic font
+    txt_file = png_path.with_suffix(".txt")
+    txt_file.write_text(card_text, encoding="utf-8")
+
+    font_paths = [
+        "/System/Library/Fonts/Supplemental/KefaIII.ttf",
+        "/System/Library/Fonts/GeezaPro.ttc",
+    ]
+    font_file = next((fp for fp in font_paths if os.path.isfile(fp)), None)
+    font_arg = f":fontfile='{font_file}'" if font_file else ""
+
+    base_dim = width if is_vertical else height
+    fontsize = int(base_dim * 0.038) if is_vertical else int(base_dim * 0.045)
+    linespacing = int(base_dim * 0.022) if is_vertical else int(base_dim * 0.025)
     vf = (
-        f"color=c=0x0d0f12:s={width}x{height}:d={duration},"
-        f"drawtext=text='Made with AI':fontsize={int(height*0.06)}:fontcolor=white@0.9:"
+        f"drawtext=textfile='{txt_file.resolve()}'{font_arg}:"
+        f"fontsize={fontsize}:fontcolor=white:line_spacing={linespacing}:"
         f"x=(w-text_w)/2:y=(h-text_h)/2"
+    )
+
+    try:
+        run_ffmpeg([
+            "-y",
+            "-f", "lavfi",
+            "-i", f"color=c=0x0a0c10:s={width}x{height}:d=1",
+            "-vf", vf,
+            "-frames:v", "1",
+            str(png_path)
+        ])
+    finally:
+        txt_file.unlink(missing_ok=True)
+
+    return png_path
+
+
+def create_end_card_clip(output_path: Path, width: int = 1920, height: int = 1080, duration: float = 3.0) -> Path:
+    """Generate normalized 3-second end card video clip with silent stereo audio stream."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    png_path = output_path.with_suffix(".png")
+    render_end_card_frame(png_path, width=width, height=height)
+
+    args = [
+        "-y",
+        "-loop", "1",
+        "-i", str(png_path),
+        "-f", "lavfi",
+        "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+        "-t", f"{duration:.2f}",
+        "-vf", f"scale={width}:{height},setsar=1,fps=30,format=yuv420p",
+        "-c:v", "libx264",
+        "-c:a", "aac",
+        "-b:a", "192k",
+        "-ar", "44100",
+        "-ac", "2",
+        "-pix_fmt", "yuv420p",
+        "-shortest",
+        str(output_path)
+    ]
+    run_ffmpeg(args)
+    return output_path
+
+
+def concatenate_body_and_end_card(
+    body_path: Path,
+    end_card_path: Path,
+    output_path: Path,
+    width: int,
+    height: int
+) -> None:
+    """Concatenate body video and end card video using filter_complex concat after stream normalization."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    filter_complex = (
+        f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v0];"
+        f"[0:a]aformat=sample_rates=44100:channel_layouts=stereo[a0];"
+        f"[1:v]scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v1];"
+        f"[1:a]aformat=sample_rates=44100:channel_layouts=stereo[a1];"
+        f"[v0][a0][v1][a1]concat=n=2:v=1:a=1[outv][outa]"
     )
     args = [
         "-y",
-        "-f", "lavfi",
-        "-i", vf,
-        "-t", str(duration),
+        "-i", str(body_path),
+        "-i", str(end_card_path),
+        "-filter_complex", filter_complex,
+        "-map", "[outv]",
+        "-map", "[outa]",
         "-c:v", "libx264",
+        "-c:a", "aac",
+        "-b:a", "192k",
         "-pix_fmt", "yuv420p",
-        "-r", "25",
         str(output_path)
     ]
     run_ffmpeg(args)
@@ -325,11 +463,13 @@ def assemble_radio_cut(
     effective_durations: Dict[str, float],
     master_audio_path: Path,
     subtitles_path: Path,
+    end_card_path: Path,
     output_path: Path
 ) -> None:
-    """Build fast radio-cut mp4 with keyframes + mastered ducked audio + subtitles."""
+    """Build fast radio-cut mp4 with keyframes + mastered ducked audio + subtitles + end card."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     keyframes_dir = OUTPUT_SUBDIRS["keyframes"]
+    base_duration = sum(effective_durations.values())
 
     list_file = output_path.with_name("radio_concat.txt")
     with open(list_file, "w", encoding="utf-8") as f:
@@ -339,13 +479,14 @@ def assemble_radio_cut(
             dur = effective_durations[shot_id]
             f.write(f"file '{kf_path.resolve()}'\n")
             f.write(f"duration {dur:.2f}\n")
-        # Repeat last frame briefly for concat protocol
+        # Repeat last frame briefly for concat demuxer protocol
         last_kf = keyframes_dir / f"{storyboard['shots'][-1]['id']}.png"
         f.write(f"file '{last_kf.resolve()}'\n")
 
     sub_arg = f"subtitles='{subtitles_path.resolve()}':force_style='FontSize=16,PrimaryColour=&H00FFFFFF,Outline=1,Shadow=1,MarginV=35'"
-    vf = f"scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,{sub_arg}"
+    vf = f"scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,{sub_arg}"
 
+    body_tmp = output_path.with_name("radio_body_tmp.mp4")
     args = [
         "-y",
         "-f", "concat",
@@ -353,18 +494,23 @@ def assemble_radio_cut(
         "-i", str(list_file),
         "-i", str(master_audio_path),
         "-vf", vf,
+        "-t", f"{base_duration:.2f}",
         "-c:v", "libx264",
         "-c:a", "aac",
         "-b:a", "192k",
+        "-ar", "44100",
+        "-ac", "2",
         "-pix_fmt", "yuv420p",
-        "-shortest",
-        str(output_path)
+        str(body_tmp)
     ]
     try:
         run_ffmpeg(args)
+        concatenate_body_and_end_card(body_tmp, end_card_path, output_path, width=1920, height=1080)
     finally:
         if list_file.exists():
             list_file.unlink()
+        if body_tmp.exists():
+            body_tmp.unlink()
 
 
 def assemble_final_16x9(
@@ -372,20 +518,21 @@ def assemble_final_16x9(
     master_audio_path: Path,
     subtitles_path: Path,
     end_card_path: Path,
-    output_path: Path
+    output_path: Path,
+    base_duration: float
 ) -> None:
-    """Build full 16:9 film with shots, ducked sound, subtitles, and end card."""
+    """Build full 16:9 film with shots, ducked sound, subtitles, and appended end card."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     list_file = output_path.with_name("shots_16x9_concat.txt")
     with open(list_file, "w", encoding="utf-8") as f:
         for sv in shot_video_paths:
             f.write(f"file '{sv.resolve()}'\n")
-        f.write(f"file '{end_card_path.resolve()}'\n")
 
     sub_arg = f"subtitles='{subtitles_path.resolve()}':force_style='FontSize=16,PrimaryColour=&H00FFFFFF,Outline=1,Shadow=1,MarginV=35'"
-    vf = f"scale=1920:1080,{sub_arg}"
+    vf = f"scale=1920:1080,setsar=1,fps=30,format=yuv420p,{sub_arg}"
 
+    body_tmp = output_path.with_name("body_16x9_tmp.mp4")
     args = [
         "-y",
         "-f", "concat",
@@ -393,18 +540,23 @@ def assemble_final_16x9(
         "-i", str(list_file),
         "-i", str(master_audio_path),
         "-vf", vf,
+        "-t", f"{base_duration:.2f}",
         "-c:v", "libx264",
         "-c:a", "aac",
         "-b:a", "192k",
+        "-ar", "44100",
+        "-ac", "2",
         "-pix_fmt", "yuv420p",
-        "-shortest",
-        str(output_path)
+        str(body_tmp)
     ]
     try:
         run_ffmpeg(args)
+        concatenate_body_and_end_card(body_tmp, end_card_path, output_path, width=1920, height=1080)
     finally:
         if list_file.exists():
             list_file.unlink()
+        if body_tmp.exists():
+            body_tmp.unlink()
 
 
 def assemble_final_9x16(
@@ -412,16 +564,19 @@ def assemble_final_9x16(
     subtitles_path: Path,
     end_card_9x16_path: Path,
     master_audio_path: Path,
-    output_path: Path
+    output_path: Path,
+    base_duration: float
 ) -> None:
-    """Format final film into mobile vertical 9:16 (1080x1920) format."""
+    """Format final film into mobile vertical 9:16 (1080x1920) format with native 9:16 end card."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
+    # 1. Extract and format the main body portion to 9:16 vertical blurred style
+    body_9x16_tmp = output_path.with_name("body_9x16_tmp.mp4")
     filter_complex = (
         "[0:v]split[vbg][vfg];"
         "[vbg]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:10[bg];"
         "[vfg]scale=1080:-1[fg];"
-        "[bg][fg]overlay=(W-w)/2:(H-h)/2[outv]"
+        "[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30,format=yuv420p[outv]"
     )
 
     args = [
@@ -430,12 +585,22 @@ def assemble_final_9x16(
         "-filter_complex", filter_complex,
         "-map", "[outv]",
         "-map", "0:a?",
+        "-t", f"{base_duration:.2f}",
         "-c:v", "libx264",
-        "-c:a", "copy",
+        "-c:a", "aac",
+        "-b:a", "192k",
+        "-ar", "44100",
+        "-ac", "2",
         "-pix_fmt", "yuv420p",
-        str(output_path)
+        str(body_9x16_tmp)
     ]
-    run_ffmpeg(args)
+    try:
+        run_ffmpeg(args)
+        # 2. Append the native full-screen 1080x1920 end card cleanly
+        concatenate_body_and_end_card(body_9x16_tmp, end_card_9x16_path, output_path, width=1080, height=1920)
+    finally:
+        if body_9x16_tmp.exists():
+            body_9x16_tmp.unlink()
 
 
 def run_assembly(storyboard: Dict[str, Any], radio_only: bool = False) -> None:
@@ -503,11 +668,18 @@ def run_assembly(storyboard: Dict[str, Any], radio_only: bool = False) -> None:
     subtitles_path = final_dir / "subtitles.srt"
     generate_subtitles_file(storyboard, effective_durations, subtitles_path)
 
-    # 6. Assemble radio_cut.mp4
+    # 6. Prepare End Cards (both 16:9 and 9:16) with crisp typography and silent audio
+    end_card_16x9 = final_dir / "end_card_16x9.mp4"
+    create_end_card_clip(end_card_16x9, width=1920, height=1080, duration=end_card_duration)
+
+    end_card_9x16 = final_dir / "end_card_9x16.mp4"
+    create_end_card_clip(end_card_9x16, width=1080, height=1920, duration=end_card_duration)
+
+    # 7. Assemble radio_cut.mp4
     radio_cut_path = final_dir / "radio_cut.mp4"
-    radio_upstream = [master_audio_path, subtitles_path] + [keyframes_dir / f"{s['id']}.png" for s in shots]
+    radio_upstream = [master_audio_path, subtitles_path, end_card_16x9] + [keyframes_dir / f"{s['id']}.png" for s in shots]
     radio_hash = compute_sha256(
-        {"stage": "radio_cut", "effective_durations": effective_durations},
+        {"stage": "radio_cut", "effective_durations": effective_durations, "end_card_version": 2},
         upstream_files=radio_upstream
     )
 
@@ -515,14 +687,14 @@ def run_assembly(storyboard: Dict[str, Any], radio_only: bool = False) -> None:
         pass
     else:
         t0 = time.time()
-        assemble_radio_cut(storyboard, effective_durations, master_audio_path, subtitles_path, radio_cut_path)
+        assemble_radio_cut(storyboard, effective_durations, master_audio_path, subtitles_path, end_card_16x9, radio_cut_path)
         latency_ms = int((time.time() - t0) * 1000)
         write_cache_sidecar(radio_cut_path, radio_hash)
         log_run(
             stage="assemble",
             shot_id="radio_cut",
             model="ffmpeg-radio-assembler",
-            parameters={"duration": base_duration, "shots": len(shots)},
+            parameters={"duration": total_film_duration, "shots": len(shots)},
             seed=0,
             latency_ms=latency_ms,
             status="success",
@@ -534,22 +706,17 @@ def run_assembly(storyboard: Dict[str, Any], radio_only: bool = False) -> None:
         print("[ASSEMBLE] Radio cut build complete.")
         return
 
-    # 7. Ensure each shot video matches its effective duration
+    # 8. Ensure each shot video matches its effective duration
     aligned_shot_videos = []
     for shot in shots:
         aligned_v = ensure_shot_video_duration(shot, effective_durations[shot["id"]])
         aligned_shot_videos.append(aligned_v)
 
-    # 8. Prepare End Card
-    end_card_16x9 = final_dir / "end_card_16x9.mp4"
-    if not end_card_16x9.exists():
-        create_end_card(end_card_16x9, width=1920, height=1080, duration=end_card_duration)
-
     # 9. Assemble 16:9 film
     film_16x9_path = final_dir / "film_16x9.mp4"
     film_16x9_upstream = [master_audio_path, subtitles_path, end_card_16x9] + aligned_shot_videos
     film_16x9_hash = compute_sha256(
-        {"stage": "film_16x9", "effective_durations": effective_durations},
+        {"stage": "film_16x9", "effective_durations": effective_durations, "end_card_version": 2},
         upstream_files=film_16x9_upstream
     )
 
@@ -557,7 +724,7 @@ def run_assembly(storyboard: Dict[str, Any], radio_only: bool = False) -> None:
         pass
     else:
         t0 = time.time()
-        assemble_final_16x9(aligned_shot_videos, master_audio_path, subtitles_path, end_card_16x9, film_16x9_path)
+        assemble_final_16x9(aligned_shot_videos, master_audio_path, subtitles_path, end_card_16x9, film_16x9_path, base_duration=base_duration)
         latency_ms = int((time.time() - t0) * 1000)
         write_cache_sidecar(film_16x9_path, film_16x9_hash)
         log_run(
@@ -574,9 +741,9 @@ def run_assembly(storyboard: Dict[str, Any], radio_only: bool = False) -> None:
 
     # 10. Assemble 9:16 vertical film
     film_9x16_path = final_dir / "film_9x16.mp4"
-    film_9x16_upstream = [film_16x9_path]
+    film_9x16_upstream = [film_16x9_path, end_card_9x16]
     film_9x16_hash = compute_sha256(
-        {"stage": "film_9x16", "effective_durations": effective_durations},
+        {"stage": "film_9x16", "effective_durations": effective_durations, "end_card_version": 2},
         upstream_files=film_9x16_upstream
     )
 
@@ -584,7 +751,7 @@ def run_assembly(storyboard: Dict[str, Any], radio_only: bool = False) -> None:
         pass
     else:
         t0 = time.time()
-        assemble_final_9x16(film_16x9_path, subtitles_path, end_card_16x9, master_audio_path, film_9x16_path)
+        assemble_final_9x16(film_16x9_path, subtitles_path, end_card_9x16, master_audio_path, film_9x16_path, base_duration=base_duration)
         latency_ms = int((time.time() - t0) * 1000)
         write_cache_sidecar(film_9x16_path, film_9x16_hash)
         log_run(
