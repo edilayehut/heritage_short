@@ -30,11 +30,29 @@ MODEL_FFMPEG_MUSIC = "ffmpeg-ambient-synth"
 
 
 def find_raw_music_candidate(music_raw_dir: Path) -> Optional[Path]:
-    """Check for candidate audio files in outputs/music_raw/."""
+    """Check for candidate audio files in outputs/music_raw/.
+    
+    Prefers 'selected_score.*' if explicitly designated, otherwise picks the first
+    candidate audio file (e.g. candidate_01.wav).
+    """
+    if not music_raw_dir.is_dir():
+        return None
     valid_exts = {".wav", ".mp3", ".flac", ".ogg", ".m4a"}
-    for item in music_raw_dir.iterdir():
-        if item.is_file() and item.suffix.lower() in valid_exts and not item.name.startswith("ambient_fallback"):
-            return item
+
+    # 1. Prefer explicit user selection: selected_score.*
+    for ext in valid_exts:
+        selected = music_raw_dir / f"selected_score{ext}"
+        if selected.is_file():
+            return selected
+
+    # 2. Pick the first available candidate file (e.g., candidate_01.wav)
+    candidates = sorted([
+        item for item in music_raw_dir.iterdir()
+        if item.is_file() and item.suffix.lower() in valid_exts and not item.name.startswith("ambient_fallback")
+    ])
+    if candidates:
+        return candidates[0]
+
     return None
 
 

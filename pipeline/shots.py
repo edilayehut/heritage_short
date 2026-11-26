@@ -88,11 +88,15 @@ def generate_ken_burns_shot(
 
 
 def process_raw_video(raw_path: Path, duration_sec: float, output_path: Path) -> None:
-    """Standardize raw Wan 2.2 video clip to match storyboard duration and 1080p formatting."""
+    """Standardize raw Wan 2.2 video clip to match storyboard duration and 1080p formatting.
+    
+    Loops or trims the input video cleanly if duration_sec differs from raw clip duration.
+    """
     output_path.parent.mkdir(parents=True, exist_ok=True)
     vf = "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1"
     args = [
         "-y",
+        "-stream_loop", "-1",
         "-i", str(raw_path),
         "-vf", vf,
         "-c:v", "libx264",

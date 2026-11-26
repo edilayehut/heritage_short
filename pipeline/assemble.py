@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from pipeline.music import run_music
-from pipeline.shots import generate_ken_burns_shot
+from pipeline.shots import generate_ken_burns_shot, process_raw_video
 from pipeline.utils import (
     BASE_DIR,
     OUTPUT_SUBDIRS,
@@ -228,8 +228,12 @@ def ensure_shot_video_duration(
     if shot_video.is_file() and abs(current_dur - target_duration_sec) < 0.1:
         return shot_video
 
-    # If keyframe exists, re-render continuous smooth Ken Burns animation for target duration
-    if keyframe_file.is_file():
+    # Check if raw video from Wan 2.2 exists
+    video_raw_file = OUTPUT_SUBDIRS["video_raw"] / f"{shot_id}.mp4"
+    if video_raw_file.is_file():
+        process_raw_video(video_raw_file, target_duration_sec, shot_video)
+    elif keyframe_file.is_file():
+        # Fallback: re-render continuous smooth Ken Burns animation for target duration
         generate_ken_burns_shot(
             keyframe_path=keyframe_file,
             camera_motion=shot.get("camera_motion", "zoom_in"),

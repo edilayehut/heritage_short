@@ -40,6 +40,10 @@ ENV/
 .DS_Store
 Thumbs.db
 
+# Archives and Kaggle Artifacts
+*.zip
+kaggle_runs.jsonl
+
 # Heavy Video and Audio Outputs (preserve gitkeep and schema)
 outputs/**/*.mp4
 outputs/**/*.wav
