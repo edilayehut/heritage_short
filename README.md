@@ -1,120 +1,95 @@
 # Heritage Short: AI Film Studio Pipeline
+*የእናት ቅርስ፡ የፍቅርና የእንክብካቤ ሀብት (The Mother's Legacy)*
 
-A reproducible, contract-driven AI short-film studio pipeline in Python designed for the **Heritage Short** challenge. `storyboard.json` acts as the single source of truth across scriptwriting, narration generation, keyframe rendering, video synthesis, audio mastering, and multi-format video assembly.
+A reproducible, contract-driven AI short-film studio pipeline in Python designed for the **Heritage Short** challenge. [storyboard.json](file:///Users/ram/10/heritage_short/storyboard.json) acts as the single source of truth across script translation, narration generation, keyframe rendering, video motion synthesis, original score generation, and multi-format mastering.
 
-Running one command (`make film`) validates the storyboard schema, evaluates input hashes to skip cached assets, executes only modified stages, logs every model call to an append-only JSONL audit log, and renders a 60–90 second short film in both **16:9 widescreen** (1920×1080) and **9:16 vertical** (1080×1920) formats.
-
----
-
-## Highlights
-
-- **Single Source of Truth (`storyboard.json`):** Entire film timeline, visual prompts, motion guides, camera motions, narration scripts, and subtitles defined in one declarative file.
-- **Strict JSON Schema Validation:** Powered by `jsonschema` (Draft-07), enforcing shot counts (8–12), durations (60–90s total), camera motions (`zoom_in`, `zoom_out`, `pan_left`, `pan_right`), and field structures before any execution begins.
-- **Deterministic Input-Hash Caching:** SHA-256 sidecar hashes (`.hash`) track model parameters, seeds, prompts, and upstream file digests. Changing a single shot regenerates only that shot and re-runs assembly (`[CACHE HIT]` logged for untouched assets).
-- **Graceful Fallbacks:** If API keys or external GPU environments (Kaggle Wan 2.2 TI2V-5B, ACE-Step 1.5) are unavailable, automated Ken Burns pan-and-zoom synthesis and FFmpeg modal audio generators ensure the pipeline never breaks.
-- **Broadcast Audio Standards:** Sidechain compressor automatically ducks background music during spoken voiceover, normalized to **EBU R128** standards (`-16 LUFS`, `-1.5 dB TP`).
-- **Multi-Format Delivery:** Produces `radio_cut.mp4` for rapid editorial iteration, plus `film_16x9.mp4` and `film_9x16.mp4` with burned-in English subtitles and a mandatory 3-second "Made with AI" end card.
-- **Full Observability (`runs.jsonl`):** Structured append-only audit trail logging every external model invocation, latency, parameters, seeds, and USD costs.
+Running one command (`make film`) validates the schema, checks SHA-256 sidecar hashes to bypass cached assets, executes only modified stages, logs every invocation to an append-only audit log ([runs.jsonl](file:///Users/ram/10/heritage_short/runs.jsonl)), and renders a broadcast-standard film in both **16:9 widescreen** (1920×1080) and **9:16 vertical** (1080×1920) formats.
 
 ---
 
-## Directory Structure
+## The Story: *The Mother's Legacy*
 
-```text
-heritage_short/
-├── Makefile                      # Studio automation targets (validate, radio, film, clean-cache)
-├── .env.example                  # Environment variables template
-├── .gitignore                    # Git ignore for venv, env secrets, and heavy media
-├── requirements.txt              # Core Python dependencies
-├── storyboard.json               # Canonical 8-shot storyboard (75 seconds, Ethiopian Buna story)
-├── schema/
-│   └── storyboard.schema.json    # Strict JSON Schema contract
-├── pipeline/
-│   ├── __init__.py
-│   ├── utils.py                  # Schema validator, SHA-256 caching, retries, logger, FFmpeg
-│   ├── script.py                 # Gemini 3.8 Flash drafting & cultural translation
-│   ├── narration.py              # Gemini 3.8 Flash TTS / speech synthesis
-│   ├── keyframes.py              # Cloudflare Workers AI FLUX character sheet & keyframes
-│   ├── shots.py                  # Wan 2.2 TI2V-5B video ingestion & Ken Burns fallback
-│   ├── music.py                  # ACE-Step 1.5 music ingestion & modal highland synthesizer
-│   └── assemble.py               # FFmpeg multi-format master assembler & ducking engine
-├── outputs/
-│   ├── narration/                # Per-shot audio voiceovers (*.wav + *.wav.hash)
-│   ├── keyframes/                # Character reference sheet & shot keyframes (*.png + *.hash)
-│   ├── video_raw/                # Raw external Wan 2.2 clips (*.mp4)
-│   ├── shots/                    # Standardized shot video clips (*.mp4 + *.hash)
-│   ├── music_raw/                # Candidate BGM audio tracks (*.wav)
-│   └── final/                    # radio_cut.mp4, film_16x9.mp4, film_9x16.mp4, subtitles.srt
-├── runs.jsonl                    # Append-only structured model invocation audit log
-├── README.md                     # Studio pipeline overview and quickstart
-├── DESIGN.md                     # Engineering decisions, contract design, and caching model
-├── ARCHITECTURE.md               # Technical pipeline architecture and data flow
-├── EXPERIMENTS.md                # Model selection benchmarks and prompt iterations
-├── FAILURES.md                   # Edge cases, failure modes, and mitigation strategies
-├── COSTS.md                      # Production economics and API cost breakdown
-└── ETHICS.md                     # AI disclosure, cultural authenticity, and copyright policy
-```
+Set in the serene Ethiopian highlands, an elderly mother lives with her two sons who walk contrasting paths: the elder son pursues urban wealth, while the younger lives modestly by her side. When she falls gravely ill, the elder is consumed by city business, while the younger never leaves her bedside. Before passing, she entrusts them with an ancient carved wooden box to open together. Inside lies neither gold nor coins, but a single handwritten letter:
+
+> *"ልጆቼ፣ እውነተኛ ሀብት በገንዘብ አይለካም፤ በፍቅርና በእንክብካቤ እንጂ..."*  
+> *("My children, true wealth is not measured in money, but in love and care...")*
+
+---
+
+## Core Engineering Pillars
+
+- **Single Source of Truth ([storyboard.json](file:///Users/ram/10/heritage_short/storyboard.json)):** The complete 9-shot narrative arc, camera motions, timing, Amharic voiceover, and English subtitles are locked in one declarative file.
+- **Strict JSON Schema Validation:** Enforced via Draft-07 schema ([storyboard.schema.json](file:///Users/ram/10/heritage_short/schema/storyboard.schema.json)), validating shot count bounds (8–12), required fields, and motion enums prior to execution.
+- **Deterministic Content-Addressable Caching:** SHA-256 `.hash` sidecars track model versions, prompts, seeds, durations, and upstream file binaries. Modifying one shot regenerates only that shot.
+- **4K Sub-Pixel Anti-Jitter Ken Burns Motion:** Upscales keyframes to 4K (`3840x2160`) before executing mathematical camera moves (`zoom_in`, `zoom_out`, `pan_left`, `pan_right`) and downscales back to 1080p, completely eliminating frame shimmer.
+- **Procedural 3-Layer Ethiopian Score Synthesis:** Generates a warm, cultural acoustic score (deep cello drone + rhythmic krar-style tremolo at 72 BPM + soft atmospheric pad) with smooth dynamic fades.
+- **Dynamic Visual Duration Expansion:** If spoken Amharic voiceover exceeds `duration_sec`, visual clips automatically expand (`audio_duration + 0.5s`) to prevent speech clipping.
+- **Broadcast Mastering:** Sidechain ducking compresses music by 12 dB under voiceover, mastered to **EBU R128** (`-16 LUFS`, `-1.5 dBTP`) with synchronized subtitles and a 3-second "Made with AI" end card.
+- **Full Observability ([runs.jsonl](file:///Users/ram/10/heritage_short/runs.jsonl)):** Append-only audit log tracking timestamps, models, latencies, seeds, parameters, and costs.
+
+---
+
+## Deliverables
+
+All deliverables build directly to `outputs/final/`:
+- **16:9 Widescreen Master:** [outputs/final/film_16x9.mp4](file:///Users/ram/10/heritage_short/outputs/final/film_16x9.mp4) (1920×1080, ~79s)
+- **9:16 Vertical Mobile Master:** [outputs/final/film_9x16.mp4](file:///Users/ram/10/heritage_short/outputs/final/film_9x16.mp4) (1080×1920, ~79s)
+- **Radio Cut Editorial Preview:** [outputs/final/radio_cut.mp4](file:///Users/ram/10/heritage_short/outputs/final/radio_cut.mp4)
+- **Master Soundtrack:** [outputs/final/soundtrack_master.wav](file:///Users/ram/10/heritage_short/outputs/final/soundtrack_master.wav)
+- **Burned-In Subtitles:** [outputs/final/subtitles.srt](file:///Users/ram/10/heritage_short/outputs/final/subtitles.srt)
 
 ---
 
 ## Quickstart
 
-### 1. Prerequisites
-- Python 3.10+
-- FFmpeg (bundled automatically via `imageio-ffmpeg` or installed in system PATH)
-
-### 2. Setup Environment
+### 1. Setup Environment
 ```bash
-# Clone the repository
+# Clone and enter directory
 git clone <repo-url>
 cd heritage_short
 
-# Create virtual environment and install requirements
+# One-command virtual environment & dependency setup
 make setup
 ```
 
-### 3. Configure API Credentials (Optional for Smoke Tests)
-Copy `.env.example` to `.env` and fill in API keys if calling live cloud services:
+### 2. Configure Credentials (Optional)
 ```bash
 cp .env.example .env
 ```
-- `GEMINI_API_KEY`: For Gemini 3.8 Flash script translation and TTS narration.
-- `CLOUDFLARE_ACCOUNT_ID` & `CLOUDFLARE_API_TOKEN`: For Workers AI FLUX keyframe generation.
+Fill in `GEMINI_API_KEY` and `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` for live cloud synthesis.  
+*Note: If credentials are not set, the pipeline automatically runs with high-fidelity local synthesizers, guaranteeing 100% offline completion.*
 
-*Note: If no API keys are configured, the pipeline automatically activates its deterministic FFmpeg fallbacks for visual keyframes and audio speech synthesis.*
+### 3. Build Everything
+```bash
+# Validate contract and build final 16:9 and 9:16 films
+make film
+```
 
 ---
 
-## Available Make Targets
+## Makefile Command Reference
 
 | Target | Description |
 | :--- | :--- |
 | `make validate` | Validate `storyboard.json` against `schema/storyboard.schema.json`. |
-| `make radio` | Generate keyframes, narration, music, and assemble `radio_cut.mp4`. |
-| `make film` | Run the complete pipeline end-to-end (16:9 and 9:16 deliverables). |
+| `make film` | Build full studio pipeline (`film_16x9.mp4` and `film_9x16.mp4`). |
+| `make radio` | Rapid editorial preview (`radio_cut.mp4` with voiceover and ducked music). |
 | `make keyframes` | Generate character sheet and shot keyframes with FLUX. |
-| `make narration` | Generate per-shot audio narration voiceovers. |
-| `make shots` | Ingest Wan 2.2 video clips or compute Ken Burns animations. |
-| `make music` | Process ACE-Step audio or synthesize modal background drone. |
-| `make clean-cache` | Clear `.hash` sidecars and final outputs, keeping raw media. |
-| `make clean` | Deep clean of all generated intermediate assets. |
+| `make narration` | Generate per-shot Amharic voiceover with Gemini Flash TTS. |
+| `make shots` | Ingest Wan 2.2 video clips or render 4K anti-jitter Ken Burns motions. |
+| `make music` | Ingest ACE-Step audio or synthesize 3-layer modal score candidates. |
+| `make kaggle-bundle` | Package `storyboard.json` and keyframe PNGs into `kaggle_inputs.zip`. |
+| `make import-kaggle` | Merge `kaggle_runs.jsonl` into local `runs.jsonl` without duplicates. |
+| `make clean-cache` | Clear `.hash` sidecars and final outputs, preserving raw media. |
+| `make clean` | Deep clean of all generated intermediate media. |
 
 ---
 
-## Storyboard Contract
+## Documentation Index
 
-Every shot in `storyboard.json` defines:
-```json
-{
-  "id": "shot_01",
-  "duration_sec": 9,
-  "visual_prompt": "Panoramic dawn over the misty ancient cloud forest of Kaffa, southwestern Ethiopia...",
-  "motion_prompt": "Slow aerial push-in through ancient trees as morning mist dissolves in golden sunbeams.",
-  "narration_text": "በጥንታዊቷ የካፋ ምድር፣ ጭጋጋማ በሆኑት ደኖች ውስጥ፣ የሰው ልጅ ታሪክን የቀየረ ምስጢር ተደብቆ ነበር።",
-  "english_subtitle": "In the ancient highlands of Kaffa, amidst misty cloud forests, lay a secret that would awaken the world.",
-  "seed": 10101,
-  "camera_motion": "zoom_in"
-}
-```
-
-Modifying `visual_prompt` in `shot_01` will selectively invalidate `outputs/keyframes/shot_01.png.hash` and `outputs/shots/shot_01.mp4.hash`, leaving `shot_02` through `shot_08` fully cached.
+- [DESIGN.md](file:///Users/ram/10/heritage_short/DESIGN.md): Audience intent, narrative pacing, User Test 1 feedback, and design decisions.
+- [ARCHITECTURE.md](file:///Users/ram/10/heritage_short/ARCHITECTURE.md): Technical pipeline architecture, DAG flow, stage contracts, and fallback hierarchy.
+- [EXPERIMENTS.md](file:///Users/ram/10/heritage_short/EXPERIMENTS.md): 10 structured engineering experiments (Hypothesis → Change → Result).
+- [FAILURES.md](file:///Users/ram/10/heritage_short/FAILURES.md): Documented failures, Kaggle GPU OOM incidents, root causes, and mitigations.
+- [COSTS.md](file:///Users/ram/10/heritage_short/COSTS.md): Measured latencies, Kaggle GPU sunk time, production economics, and SaaS comparisons.
+- [ETHICS.md](file:///Users/ram/10/heritage_short/ETHICS.md): Cultural authenticity, familial consent, model licensing, and AI disclosure policy.

@@ -37,40 +37,47 @@ def generate_ken_burns_shot(
     width: int = 1920,
     height: int = 1080,
 ) -> None:
-    """Generate smooth Ken Burns camera pan/zoom animation using FFmpeg."""
+    """Generate smooth sub-pixel anti-jitter Ken Burns pan/zoom animation using FFmpeg.
+    
+    Upscales source frame to 4K (3840x2160) before zoompan to eliminate subpixel rounding
+    jitter, applies sub-pixel trajectory math, downscales back to 1080p via bicubic filter,
+    and applies subtle warm Ethiopian film grading.
+    """
     output_path.parent.mkdir(parents=True, exist_ok=True)
     total_frames = max(1, int(duration_sec * fps))
-    delta_zoom = 0.25
+    delta_zoom = 0.22
     step_zoom = delta_zoom / max(1, total_frames)
 
-    # Motion equation configurations
+    # Motion equation configurations in 4K coordinate space
     if camera_motion == "zoom_in":
-        z_expr = f"min(1.0+{step_zoom:.6f}*on,1.30)"
+        z_expr = f"min(1.0+{step_zoom:.6f}*on,1.26)"
         x_expr = "iw/2-(iw/zoom/2)"
         y_expr = "ih/2-(ih/zoom/2)"
     elif camera_motion == "zoom_out":
-        z_expr = f"max(1.30-{step_zoom:.6f}*on,1.00)"
+        z_expr = f"max(1.26-{step_zoom:.6f}*on,1.00)"
         x_expr = "iw/2-(iw/zoom/2)"
         y_expr = "ih/2-(ih/zoom/2)"
     elif camera_motion == "pan_left":
-        # Camera pans left -> viewport moves from right to left
-        z_expr = "1.25"
+        z_expr = "1.20"
         x_expr = f"(iw-iw/zoom)*(1.0-on/{total_frames})"
         y_expr = "ih/2-(ih/zoom/2)"
     elif camera_motion == "pan_right":
-        # Camera pans right -> viewport moves from left to right
-        z_expr = "1.25"
+        z_expr = "1.20"
         x_expr = f"(iw-iw/zoom)*(on/{total_frames})"
         y_expr = "ih/2-(ih/zoom/2)"
     else:
-        # Default gentle drift
-        z_expr = f"min(1.0+{step_zoom*0.5:.6f}*on,1.15)"
+        # Default gentle breathing drift
+        z_expr = f"min(1.0+{step_zoom*0.4:.6f}*on,1.12)"
         x_expr = "iw/2-(iw/zoom/2)"
         y_expr = "ih/2-(ih/zoom/2)"
 
+    # Filter graph: 4K upscale -> sub-pixel zoompan -> bicubic 1080p downscale -> warm filmic grading
     vf = (
+        "scale=3840:2160:force_original_aspect_ratio=increase,crop=3840:2160,"
         f"zoompan=z='{z_expr}':x='{x_expr}':y='{y_expr}':"
-        f"d={total_frames}:s={width}x{height}:fps={fps}"
+        f"d={total_frames}:s=3840x2160:fps={fps},"
+        f"scale={width}:{height}:flags=bicubic,"
+        "eq=contrast=1.03:saturation=1.04,setsar=1"
     )
 
     args = [
@@ -79,6 +86,7 @@ def generate_ken_burns_shot(
         "-i", str(keyframe_path),
         "-vf", vf,
         "-c:v", "libx264",
+        "-preset", "fast",
         "-t", f"{duration_sec:.2f}",
         "-pix_fmt", "yuv420p",
         "-r", str(fps),

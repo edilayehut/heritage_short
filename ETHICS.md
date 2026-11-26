@@ -1,4 +1,4 @@
-# Ethics, Cultural Authenticity, Consent & Disclosure
+# Ethics, Cultural Authenticity, Consent & Legal Disclosure
 
 ## 1. Cultural Heritage & Ethical Representation
 
@@ -19,7 +19,7 @@
 
 ---
 
-## 2. Consent, Community & Responsible Familial Storytelling
+## 2. Consent, Likeness Rights & Responsible Familial Storytelling
 
 1. **Fictional Moral Parable vs. Real Individuals:**
    - The characters portrayed are archetypal literary figures designed to impart a moral lesson. No living or deceased identifiable individuals are depicted, avoiding privacy invasion, unauthorized biographical representation, or deepfake misappropriation.
@@ -29,18 +29,25 @@
 
 ---
 
-## 3. AI Attribution & Disclosure
+## 3. Foundation Model Licensing & Provenance
 
-In compliance with synthetic media ethics, transparency frameworks, and challenge criteria:
-- **Mandatory End Card:** Every assembled deliverable concludes with an unambiguous 3-second full-screen card stating **"Made with AI"**.
-- **Audit Logging (`runs.jsonl`):** Every generation step, model invocation (Gemini Flash TTS, Cloudflare Workers AI FLUX), parameter set, seed, latency, and estimated cost is permanently logged.
-- **Contract Transparency:** All generation parameters, prompts, and shot timing are declared in the version-controlled `storyboard.json` file.
+Every model, tool, and library utilized in this studio pipeline is governed by permissible licensing terms:
+
+| Component | Model / Engine | Provider / Author | License / Terms of Service |
+| :--- | :--- | :--- | :--- |
+| **Script Translation** | `gemini-3.8-flash` | Google DeepMind | Google Terms of Service & Generative AI Additional Terms |
+| **Speech (TTS)** | `gemini-3.8-flash-tts` | Google DeepMind | Google Terms of Service & Generative AI Additional Terms |
+| **Keyframes** | `@cf/black-forest-labs/flux-1-schnell` | Black Forest Labs / Cloudflare | Apache-2.0 / Cloudflare Workers AI Terms of Service |
+| **Video Motion (Kaggle)**| `Wan-AI/Wan2.2-TI2V-5B` | Wan-AI | Apache License 2.0 (Permissive Open Weights) |
+| **Motion Fallback** | 4K Ken Burns Engine | FFmpeg Contributors | LGPL v2.1+ / GPL v2+ |
+| **Score Synthesis** | 3-Layer Procedural Engine | FFmpeg Contributors | LGPL v2.1+ / GPL v2+ |
+| **Audio Mastering** | EBU R128 Loudnorm & Sidechain | FFmpeg Contributors | LGPL v2.1+ / GPL v2+ |
 
 ---
 
-## 4. Foundation Model Licensing & Provenance
+## 4. AI Attribution & Disclosure Policy
 
-- **Keyframes:** Synthesized via `@cf/black-forest-labs/flux-1-schnell` on Cloudflare Workers AI under non-exclusive commercial terms.
-- **Voiceover Narration:** Synthesized using Gemini TTS API (`gemini-3.8-flash-tts` / `gemini-2.5-flash-preview-tts`) with structured cultural prompt formatting.
-- **Video Motion:** Ingests Wan 2.2 TI2V-5B open-weights model outputs with deterministic FFmpeg mathematical Ken Burns pan-and-zoom fallback.
-- **Musical Score:** Ingests open-weights ACE-Step 1.5 music or algorithmic highland acoustic drone fallback synthesizer modeled on traditional Ethiopian pentatonic modes (Anchihoye / Tizita).
+In strict compliance with synthetic media ethics, transparency frameworks, and challenge criteria:
+- **Mandatory End Card:** Every assembled deliverable concludes with an unambiguous 3-second full-screen card stating **"Made with AI"**.
+- **Audit Logging (`runs.jsonl`):** Every generation step, model invocation (Gemini Flash TTS, Cloudflare Workers AI FLUX), parameter set, seed, latency, and estimated cost is permanently logged.
+- **Contract Transparency:** All generation parameters, prompts, and shot timing are declared in the version-controlled [storyboard.json](file:///Users/ram/10/heritage_short/storyboard.json) file.
