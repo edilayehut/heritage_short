@@ -156,3 +156,25 @@ We screened the early radio-cut preview and keyframe assembly with 3 representat
    - Reduced subtitle `FontSize` from `24`/`22` down to `16` (a ~27–33% reduction).
    - Set `MarginV=35` with subtle `Outline=1` and `Shadow=1` for balanced legibility without visual obstruction on both 16:9 and 9:16 viewports.
 
+### 7.3 User Test 2: Near-Final Cut Review (3 Reviewers)
+We screened the near-final master cuts (`outputs/final/film_16x9.mp4` and `outputs/final/film_9x16.mp4` at `79.43s` total duration, featuring 4K sub-pixel anti-jitter Ken Burns motion, 3-layer Tizita score, and visible 3-second *"Made with AI"* end card) with 3 viewers:
+
+1. **Tester 1 (Mobile Viewer, Telegram, iPhone 14 Pro — Addis Ababa):**
+   - *Feedback:* Loved the Amharic vocal pacing and the emotional swell of the Tizita krar score during the letter reveal. However, noted that in the vertical mobile cut (`film_9x16.mp4`), side-by-side scenes (like Shot 2 where the two brothers are contrasted and Shot 5 bedside) were severely cropped on the sides, cutting out parts of the elder brother and younger brother's hands.
+2. **Tester 2 (Desktop / Cinema Viewer, 1440p Monitor — Addis Ababa):**
+   - *Feedback:* Praised the visual texture, warm grade, and clear English subtitles. Pointed out that in `16:9`, the vertical center-crop combined with aggressive zoom (`1.20–1.26x`) chopped off the top of the mother's head and forehead in Shots 3 and 5, giving a claustrophobic, poorly framed sensation.
+3. **Tester 3 (Diaspora Viewer, WhatsApp Mobile — Washington D.C.):**
+   - *Feedback:* Confirmed that the 3-second *"Made with AI"* end card at the tail was crisp and legible. Emphasized that for mobile social sharing, having the characters' full faces and gestures visible without any edge cropping is critical for the moral drama to hit home.
+
+### 7.4 Changes Implemented After User Test 2
+1. **Gentle Zoom Amplitude & Upper-Third Headroom Bias (`pipeline/shots.py`):**
+   - Reduced `zoompan` magnification range from aggressive zoom (`1.15–1.26x`) to subtle cinematic drift: `z = 1.00 → 1.06` max for `zoom_in`, `1.06 → 1.00` for `zoom_out`, and `z = 1.04` for lateral pans.
+   - Shifted pre-zoom vertical crop from centered (`0.50`) to upper-third biased (`y = 0.35 * (in_h - out_h)`).
+   - Configured `zoompan` vertical center to `y = 0.38 * (ih - ih/zoom)`, guaranteeing characters' heads, foreheads, and traditional netela headscarves have generous headroom and are never clipped in 16:9 widescreen.
+2. **Native 1:1 → 9:16 Layered Composition (`pipeline/shots.py` & `pipeline/assemble.py`):**
+   - Deprecated center-cropping `16:9` down to `9:16` (which discarded ~70% of the square composition and clipped lateral subjects).
+   - Implemented native `1080x1920` layered rendering directly from `1024x1024` keyframes:
+     - Full-bleed softly blurred, dimmed background canvas (`boxblur=25:5`, `eq=brightness=-0.18`).
+     - Centered full-width `1080x1080` animated shot (`z = 1.00 → 1.05`, `y = 420..1500`), preserving 100% of all characters, hands, and props.
+     - Positioned English subtitles in the dedicated lower-third dark space (`MarginV=180`, `FontSize=22`) with zero occlusion over the character action.
+

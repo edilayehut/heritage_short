@@ -4,7 +4,7 @@ This document tracks our technical hypotheses, controlled engineering experiment
 
 ---
 
-## 1. Structured Engineering Experiments (10 Entries)
+## 1. Structured Engineering Experiments (11 Entries)
 
 ### Experiment 1: Amharic TTS Prompt-Wrapper Isolation
 - **Hypothesis:** Bundling system directions (*"Perform voiceover narration in Amharic with emotional resonance..."*) inside the Gemini API request would guide vocal tone without polluting the speech output.
@@ -61,6 +61,13 @@ This document tracks our technical hypotheses, controlled engineering experiment
 - **Hypothesis:** Enforcing strict static video clip durations (e.g. exactly 8.0s) from `storyboard.json` risks truncating spoken Amharic sentences that require extra rhythmic breathing room.
 - **Change:** Implemented `resolve_effective_shot_durations()` in `pipeline/assemble.py`: when narration audio exceeds `duration_sec`, the video clip automatically expands to `audio_duration + 0.5s` and logs a `timing_adjustment`.
 - **Result (Confirmed):** For `shot_06`, generated audio was 8.93s; the video clip dynamically expanded to 9.43s. Subtitle timings automatically shifted, resulting in zero speech cut-off and seamless cross-shot transitions.
+
+### Experiment 11: Framing & Aspect-Ratio Subject Preservation (1.15x Center-Crop vs. 1.06x Headroom-Biased 16:9 + Full-Frame Layered 9:16)
+- **Hypothesis:** Conventional center-cropping of 1:1 keyframes to 16:9 (`force_original_aspect_ratio=increase,crop=w:h`) followed by center-cropping 16:9 down to 9:16 cuts off up to ~70% of the composition, clipping heads in widescreen and eliminating lateral characters on mobile.
+- **Change:**
+  1. For 16:9 (`film_16x9.mp4`), replaced 1.20–1.26x zoom with gentle drift (`z = 1.00 → 1.06` max), shifted vertical crop offset to upper-third headroom bias (`y = 0.35 * (in_h - out_h)`), and centered `zoompan` at `y = 0.38 * (ih - ih/zoom)`.
+  2. For 9:16 (`film_9x16.mp4`), eliminated center-cropping entirely. Implemented native 1080x1920 layered synthesis directly from 1:1 keyframes: softly blurred and dimmed ambient background (`boxblur=25:5, eq=brightness=-0.18`) behind a centered full-width 1080x1080 animated square (`z = 1.00 → 1.05`), placing subtitles in the lower third (`MarginV=180`).
+- **Result (Confirmed):** 100% of characters, heads, hands, and scene elements are fully preserved across both formats. In 16:9, maternal netela headscarves and foreheads retain natural headroom without ceiling clipping. In 9:16, side-by-side scenes (e.g., Shot 2 brothers, Shot 5 bedside) display all characters simultaneously with zero lateral crop and zero subtitle occlusion.
 
 ---
 

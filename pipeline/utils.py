@@ -37,6 +37,7 @@ OUTPUT_SUBDIRS = {
     "keyframes": OUTPUTS_DIR / "keyframes",
     "video_raw": OUTPUTS_DIR / "video_raw",
     "shots": OUTPUTS_DIR / "shots",
+    "shots_9x16": OUTPUTS_DIR / "shots_9x16",
     "music_raw": OUTPUTS_DIR / "music_raw",
     "final": OUTPUTS_DIR / "final",
 }

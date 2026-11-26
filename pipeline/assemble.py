@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from pipeline.music import run_music
-from pipeline.shots import generate_ken_burns_shot, process_raw_video
+from pipeline.shots import generate_ken_burns_shot, generate_layered_9x16_shot, process_raw_video
 from pipeline.utils import (
     BASE_DIR,
     OUTPUT_SUBDIRS,
@@ -560,31 +560,60 @@ def assemble_final_16x9(
 
 
 def assemble_final_9x16(
-    film_16x9_path: Path,
+    storyboard: Dict[str, Any],
+    effective_durations: Dict[str, float],
+    master_audio_path: Path,
     subtitles_path: Path,
     end_card_9x16_path: Path,
-    master_audio_path: Path,
     output_path: Path,
     base_duration: float
 ) -> None:
-    """Format final film into mobile vertical 9:16 (1080x1920) format with native 9:16 end card."""
+    """Format final film into mobile vertical 9:16 (1080x1920) format using native layered composition.
+
+    Renders 9:16 shots directly from 1024x1024 keyframes with softly blurred, dimmed background
+    and centered 1080x1080 animated foreground, placing subtitles cleanly in the lower third with zero cropping.
+    """
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    keyframes_dir = OUTPUT_SUBDIRS["keyframes"]
+    shots_9x16_dir = OUTPUT_SUBDIRS["shots_9x16"]
+    shots_9x16_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Extract and format the main body portion to 9:16 vertical blurred style
+    aligned_9x16_shots: List[Path] = []
+    for shot in storyboard["shots"]:
+        shot_id = shot["id"]
+        camera_motion = shot.get("camera_motion", "zoom_in")
+        target_dur = effective_durations[shot_id]
+        keyframe_file = keyframes_dir / f"{shot_id}.png"
+        shot_9x16_file = shots_9x16_dir / f"{shot_id}.mp4"
+
+        cur_dur = get_media_duration_sec(shot_9x16_file) if shot_9x16_file.is_file() else 0.0
+        if not shot_9x16_file.is_file() or abs(cur_dur - target_dur) > 0.1:
+            generate_layered_9x16_shot(
+                keyframe_path=keyframe_file,
+                camera_motion=camera_motion,
+                duration_sec=target_dur,
+                output_path=shot_9x16_file,
+                fps=30
+            )
+        aligned_9x16_shots.append(shot_9x16_file)
+
+    list_file = output_path.with_name("shots_9x16_concat.txt")
+    with open(list_file, "w", encoding="utf-8") as f:
+        for sv in aligned_9x16_shots:
+            f.write(f"file '{sv.resolve()}'\n")
+
+    # Clean subtitles in lower-third (below 1080x1080 visual area, MarginV=160 in 1080x1920 space)
+    sub_arg = f"subtitles='{subtitles_path.resolve()}':force_style='PlayResX=1080,PlayResY=1920,FontSize=36,PrimaryColour=&H00FFFFFF,Outline=2,Shadow=1,Alignment=2,MarginV=160'"
+    vf = f"scale=1080:1920,setsar=1,fps=30,format=yuv420p,{sub_arg}"
+
     body_9x16_tmp = output_path.with_name("body_9x16_tmp.mp4")
-    filter_complex = (
-        "[0:v]split[vbg][vfg];"
-        "[vbg]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:10[bg];"
-        "[vfg]scale=1080:-1[fg];"
-        "[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30,format=yuv420p[outv]"
-    )
-
     args = [
         "-y",
-        "-i", str(film_16x9_path),
-        "-filter_complex", filter_complex,
-        "-map", "[outv]",
-        "-map", "0:a?",
+        "-f", "concat",
+        "-safe", "0",
+        "-i", str(list_file),
+        "-i", str(master_audio_path),
+        "-vf", vf,
         "-t", f"{base_duration:.2f}",
         "-c:v", "libx264",
         "-c:a", "aac",
@@ -599,6 +628,8 @@ def assemble_final_9x16(
         # 2. Append the native full-screen 1080x1920 end card cleanly
         concatenate_body_and_end_card(body_9x16_tmp, end_card_9x16_path, output_path, width=1080, height=1920)
     finally:
+        if list_file.exists():
+            list_file.unlink()
         if body_9x16_tmp.exists():
             body_9x16_tmp.unlink()
 
@@ -716,7 +747,7 @@ def run_assembly(storyboard: Dict[str, Any], radio_only: bool = False) -> None:
     film_16x9_path = final_dir / "film_16x9.mp4"
     film_16x9_upstream = [master_audio_path, subtitles_path, end_card_16x9] + aligned_shot_videos
     film_16x9_hash = compute_sha256(
-        {"stage": "film_16x9", "effective_durations": effective_durations, "end_card_version": 2},
+        {"stage": "film_16x9", "effective_durations": effective_durations, "end_card_version": 3, "framing": "headroom_bias_0.38"},
         upstream_files=film_16x9_upstream
     )
 
@@ -731,7 +762,7 @@ def run_assembly(storyboard: Dict[str, Any], radio_only: bool = False) -> None:
             stage="assemble",
             shot_id="film_16x9",
             model="ffmpeg-film-assembler",
-            parameters={"aspect_ratio": "16:9", "total_duration": total_film_duration},
+            parameters={"aspect_ratio": "16:9", "total_duration": total_film_duration, "framing": "headroom_bias_0.38"},
             seed=0,
             latency_ms=latency_ms,
             status="success",
@@ -739,11 +770,11 @@ def run_assembly(storyboard: Dict[str, Any], radio_only: bool = False) -> None:
         )
         print(f"[GENERATED] film_16x9 -> {film_16x9_path.name} ({latency_ms}ms)")
 
-    # 10. Assemble 9:16 vertical film
+    # 10. Assemble 9:16 vertical film (Native 1:1 layered composition)
     film_9x16_path = final_dir / "film_9x16.mp4"
-    film_9x16_upstream = [film_16x9_path, end_card_9x16]
+    film_9x16_upstream = [master_audio_path, subtitles_path, end_card_9x16] + [keyframes_dir / f"{s['id']}.png" for s in shots]
     film_9x16_hash = compute_sha256(
-        {"stage": "film_9x16", "effective_durations": effective_durations, "end_card_version": 2},
+        {"stage": "film_9x16", "effective_durations": effective_durations, "end_card_version": 3, "framing": "layered_native_1x1"},
         upstream_files=film_9x16_upstream
     )
 
@@ -751,14 +782,14 @@ def run_assembly(storyboard: Dict[str, Any], radio_only: bool = False) -> None:
         pass
     else:
         t0 = time.time()
-        assemble_final_9x16(film_16x9_path, subtitles_path, end_card_9x16, master_audio_path, film_9x16_path, base_duration=base_duration)
+        assemble_final_9x16(storyboard, effective_durations, master_audio_path, subtitles_path, end_card_9x16, film_9x16_path, base_duration=base_duration)
         latency_ms = int((time.time() - t0) * 1000)
         write_cache_sidecar(film_9x16_path, film_9x16_hash)
         log_run(
             stage="assemble",
             shot_id="film_9x16",
             model="ffmpeg-vertical-formatter",
-            parameters={"aspect_ratio": "9:16", "total_duration": total_film_duration},
+            parameters={"aspect_ratio": "9:16", "total_duration": total_film_duration, "composition": "native_layered_1080x1080"},
             seed=0,
             latency_ms=latency_ms,
             status="success",

@@ -33,47 +33,47 @@ def generate_ken_burns_shot(
     camera_motion: str,
     duration_sec: float,
     output_path: Path,
-    fps: int = 25,
+    fps: int = 30,
     width: int = 1920,
     height: int = 1080,
 ) -> None:
     """Generate smooth sub-pixel anti-jitter Ken Burns pan/zoom animation using FFmpeg.
     
-    Upscales source frame to 4K (3840x2160) before zoompan to eliminate subpixel rounding
-    jitter, applies sub-pixel trajectory math, downscales back to 1080p via bicubic filter,
-    and applies subtle warm Ethiopian film grading.
+    Upscales source frame to 4K (3840x3840) before zoompan with upper-third headroom bias
+    to prevent cropping characters' heads/faces, applies gentle sub-pixel trajectory math (z=1.00..1.06),
+    downscales back to 1080p via bicubic filter, and applies subtle warm Ethiopian film grading.
     """
     output_path.parent.mkdir(parents=True, exist_ok=True)
     total_frames = max(1, int(duration_sec * fps))
-    delta_zoom = 0.22
+    delta_zoom = 0.06
     step_zoom = delta_zoom / max(1, total_frames)
 
-    # Motion equation configurations in 4K coordinate space
+    # Motion equation configurations in 4K coordinate space with upper-third headroom bias
     if camera_motion == "zoom_in":
-        z_expr = f"min(1.0+{step_zoom:.6f}*on,1.26)"
+        z_expr = f"min(1.00+{step_zoom:.6f}*on,1.06)"
         x_expr = "iw/2-(iw/zoom/2)"
-        y_expr = "ih/2-(ih/zoom/2)"
+        y_expr = "0.38*(ih-ih/zoom)"
     elif camera_motion == "zoom_out":
-        z_expr = f"max(1.26-{step_zoom:.6f}*on,1.00)"
+        z_expr = f"max(1.06-{step_zoom:.6f}*on,1.00)"
         x_expr = "iw/2-(iw/zoom/2)"
-        y_expr = "ih/2-(ih/zoom/2)"
+        y_expr = "0.38*(ih-ih/zoom)"
     elif camera_motion == "pan_left":
-        z_expr = "1.20"
+        z_expr = "1.04"
         x_expr = f"(iw-iw/zoom)*(1.0-on/{total_frames})"
-        y_expr = "ih/2-(ih/zoom/2)"
+        y_expr = "0.38*(ih-ih/zoom)"
     elif camera_motion == "pan_right":
-        z_expr = "1.20"
+        z_expr = "1.04"
         x_expr = f"(iw-iw/zoom)*(on/{total_frames})"
-        y_expr = "ih/2-(ih/zoom/2)"
+        y_expr = "0.38*(ih-ih/zoom)"
     else:
         # Default gentle breathing drift
-        z_expr = f"min(1.0+{step_zoom*0.4:.6f}*on,1.12)"
+        z_expr = f"min(1.00+{step_zoom*0.5:.6f}*on,1.04)"
         x_expr = "iw/2-(iw/zoom/2)"
-        y_expr = "ih/2-(ih/zoom/2)"
+        y_expr = "0.38*(ih-ih/zoom)"
 
-    # Filter graph: 4K upscale -> sub-pixel zoompan -> bicubic 1080p downscale -> warm filmic grading
+    # Filter graph: 4K upscale -> headroom-biased crop (0.35 vertical offset) -> sub-pixel zoompan -> bicubic 1080p downscale -> warm filmic grading
     vf = (
-        "scale=3840:2160:force_original_aspect_ratio=increase,crop=3840:2160,"
+        "scale=3840:3840,crop=3840:2160:(in_w-out_w)/2:0.35*(in_h-out_h),"
         f"zoompan=z='{z_expr}':x='{x_expr}':y='{y_expr}':"
         f"d={total_frames}:s=3840x2160:fps={fps},"
         f"scale={width}:{height}:flags=bicubic,"
@@ -85,6 +85,71 @@ def generate_ken_burns_shot(
         "-loop", "1",
         "-i", str(keyframe_path),
         "-vf", vf,
+        "-c:v", "libx264",
+        "-preset", "fast",
+        "-t", f"{duration_sec:.2f}",
+        "-pix_fmt", "yuv420p",
+        "-r", str(fps),
+        str(output_path)
+    ]
+    run_ffmpeg(args)
+
+
+def generate_layered_9x16_shot(
+    keyframe_path: Path,
+    camera_motion: str,
+    duration_sec: float,
+    output_path: Path,
+    fps: int = 30,
+    width: int = 1080,
+    height: int = 1920,
+) -> None:
+    """Generate native 9:16 (1080x1920) shot directly from 1024x1024 keyframe.
+    
+    Uses cinematic layered composition:
+    - Softly blurred, dimmed full-bleed background (boxblur=25:5, eq=brightness=-0.18)
+    - Full-width 1080x1080 animated shot (z=1.00..1.05) centered vertically (y=420..1500)
+    - Preserves 100% of characters in frame on mobile while filling the 1080x1920 viewport.
+    """
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    total_frames = max(1, int(duration_sec * fps))
+    delta_zoom = 0.05
+    step_zoom = delta_zoom / max(1, total_frames)
+
+    if camera_motion == "zoom_in":
+        z_expr = f"min(1.00+{step_zoom:.6f}*on,1.05)"
+        x_expr = "iw/2-(iw/zoom/2)"
+        y_expr = "ih/2-(ih/zoom/2)"
+    elif camera_motion == "zoom_out":
+        z_expr = f"max(1.05-{step_zoom:.6f}*on,1.00)"
+        x_expr = "iw/2-(iw/zoom/2)"
+        y_expr = "ih/2-(ih/zoom/2)"
+    elif camera_motion == "pan_left":
+        z_expr = "1.03"
+        x_expr = f"(iw-iw/zoom)*(1.0-on/{total_frames})"
+        y_expr = "ih/2-(ih/zoom/2)"
+    elif camera_motion == "pan_right":
+        z_expr = "1.03"
+        x_expr = f"(iw-iw/zoom)*(on/{total_frames})"
+        y_expr = "ih/2-(ih/zoom/2)"
+    else:
+        z_expr = f"min(1.00+{step_zoom*0.5:.6f}*on,1.03)"
+        x_expr = "iw/2-(iw/zoom/2)"
+        y_expr = "ih/2-(ih/zoom/2)"
+
+    filter_complex = (
+        "[0:v]split[bg_in][fg_in];"
+        "[bg_in]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:5,eq=brightness=-0.18[bg];"
+        f"[fg_in]scale=2160:2160,zoompan=z='{z_expr}':x='{x_expr}':y='{y_expr}':d={total_frames}:s=1080x1080:fps={fps},setsar=1[fg];"
+        "[bg][fg]overlay=0:420,setsar=1,format=yuv420p[outv]"
+    )
+
+    args = [
+        "-y",
+        "-loop", "1",
+        "-i", str(keyframe_path),
+        "-filter_complex", filter_complex,
+        "-map", "[outv]",
         "-c:v", "libx264",
         "-preset", "fast",
         "-t", f"{duration_sec:.2f}",
